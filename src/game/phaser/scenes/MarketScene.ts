@@ -16,7 +16,6 @@ import {
   type MarketItemId,
   type MarketVendorId
 } from '../../config/marketItems';
-import squareUrl from '../../../assets/storybook/newnan-market-square.png';
 import { getPlayerCharacter, type PlayerCharacterDefinition } from '../../config/playerCharacters';
 import { MarketProgress, marketProgress, type AnyWeaponId } from '../../core/MarketProgress';
 import { audioSystem } from '../../systems/AudioSystem';
@@ -82,10 +81,6 @@ export class MarketScene extends Phaser.Scene {
   };
 
   constructor() { super('MarketScene'); }
-
-  preload(): void {
-    if (!this.textures.exists('newnan-market-square')) this.load.image('newnan-market-square', squareUrl);
-  }
 
   create(data: { characterId?: string; weaponId?: AnyWeaponId; review?: boolean; vendorId?: MarketVendorId } = {}): void {
     this.path = []; this.visiting = undefined; this.shop = undefined; this.nearestVendor = undefined;
@@ -232,6 +227,7 @@ export class MarketScene extends Phaser.Scene {
   }
 
   private renderShop(focusItem?: string): void {
+    const previousScroll = this.root.querySelector<HTMLElement>('.market-shop')?.scrollTop ?? 0;
     this.root.querySelector('.market-shop-overlay')?.remove();
     if (!this.shop) return;
     const vendor = MARKET_VENDORS.find(v=>v.id===this.shop)!;
@@ -245,7 +241,7 @@ export class MarketScene extends Phaser.Scene {
       }).join('')}</div>`
       : '';
     const panel = document.createElement('div'); panel.className='market-shop-overlay';
-    panel.innerHTML = `<section class="market-shop" role="dialog" aria-modal="true" aria-labelledby="shop-title" aria-describedby="shop-greeting" style="--shop-color:#${vendor.accent.toString(16)}"><button class="shop-close" aria-label="Close shop">${icon('cross')}</button><p class="market-eyebrow">MARKET DAY · ${vendor.keeper.toUpperCase()}'S STALL</p><h2 id="shop-title">${vendor.name}</h2><p id="shop-greeting" class="shop-greeting">“${vendor.greeting}”</p><div class="shop-summary"><span>${icon('leaf')} Yours for every future adventure</span><div class="shop-currencies"><b>${icon('gold')} ${profile.gold} gold</b><b class="shop-rock-balance">${icon('rock')} ${profile.rocks} rocks</b></div></div>${outfitterSlots}<div class="market-items">${this.shop==='forge'?`<article class="market-item fully-owned"><div class="market-item-art">${marketItemIcon('charm')}<span>${this.weaponId==='spell'?'✓ EQUIPPED':'✓ OWNED'}</span></div><h3>${WEAPONS.spell.name}</h3><p class="market-item-story">${WEAPONS.spell.description}</p><p class="market-item-rule">Your starting weapon. Always available.</p><button data-weapon="spell" ${this.weaponId==='spell'?'disabled':''}>${this.weaponId==='spell'?'Equipped':'Equip'}</button></article>`:''}${stock.map(item=>{
+    panel.innerHTML = `<section class="market-shop" role="dialog" aria-modal="true" aria-labelledby="shop-title" aria-describedby="shop-greeting" style="--shop-color:#${vendor.accent.toString(16)}"><button class="shop-close" aria-label="Close shop">${icon('cross')}</button><p class="market-eyebrow">MARKET DAY · ${vendor.keeper.toUpperCase()}'S STALL</p><h2 id="shop-title">${vendor.name}</h2><p id="shop-greeting" class="shop-greeting">“${vendor.greeting}”</p><div class="shop-summary"><span>${icon('leaf')} Yours for every future adventure</span><div class="shop-currencies"><b>${icon('gold')} ${profile.gold} gold</b><b class="shop-rock-balance">${icon('rock')} ${profile.rocks} rocks</b></div></div>${outfitterSlots}<div class="market-items">${this.shop==='forge'?`<article class="market-item fully-owned" data-shop-item="spell" tabindex="-1"><div class="market-item-art">${marketItemIcon('charm')}<span>${this.weaponId==='spell'?'✓ EQUIPPED':'✓ OWNED'}</span></div><h3>${WEAPONS.spell.name}</h3><p class="market-item-story">${WEAPONS.spell.description}</p><p class="market-item-rule">Your starting weapon. Always available.</p><button data-weapon="spell" ${this.weaponId==='spell'?'disabled':''}>${this.weaponId==='spell'?'Equipped':'Equip'}</button></article>`:''}${stock.map(item=>{
       const preview=marketItemPreview(this,item,this.character.id);
       const artwork=preview?`<img class="market-item-preview" src="${preview}" alt="${item.name} preview">`:marketItemIcon(item.icon);
       const rank=profile.ranks[item.id]??0,price=marketItemPrice(item.id,rank),full=price===null;
@@ -277,7 +273,7 @@ export class MarketScene extends Phaser.Scene {
         : cosmetic&&full&&slot
         ? `<button data-equip="${item.id}" data-slot="${slot}" data-equipped="${equipped?'1':'0'}">${equipped?'Unequip':'Equip'}</button>`
         : `<button data-buy="${item.id}" ${!affordable?'disabled':''}>${full?(item.kind?'Unlocked':'Fully upgraded'):`${currencyIcon} ${price} ${unitLabel} <span>${item.kind==='weapon'?'Unlock':rank?'Improve':'Buy'}</span>`}</button>`;
-      return `<article class="market-item ${full?'fully-owned':''} ${currency==='rocks'?'rock-curio':''}"><div class="market-item-art" style="--item-color:#${item.accent.toString(16)}">${artwork}<span>${badgeText}</span></div><h3>${item.name}</h3><p class="market-item-story">${item.description}</p><div class="market-item-benefits"><span><small>YOU HAVE</small>${rank?marketItemBenefit(item.id,rank):'Not owned yet'}</span>${!full?`<span><small>AFTER THIS PURCHASE</small><b>${marketItemBenefit(item.id,rank+1)}</b></span>`:''}</div><p class="market-item-rule">${item.effect}</p>${action}${!full&&!affordable?`<small class="market-shortfall">${price-wallet} more ${shortfallUnit} needed</small>`:!item.kind?`<small class="market-shortfall">${rank} / ${item.maxRank} ranks owned</small>`:''}</article>`;
+      return `<article class="market-item ${full?'fully-owned':''} ${currency==='rocks'?'rock-curio':''}" data-shop-item="${item.id}" tabindex="-1"><div class="market-item-art" style="--item-color:#${item.accent.toString(16)}">${artwork}<span>${badgeText}</span></div><h3>${item.name}</h3><p class="market-item-story">${item.description}</p><div class="market-item-benefits"><span><small>YOU HAVE</small>${rank?marketItemBenefit(item.id,rank):'Not owned yet'}</span>${!full?`<span><small>AFTER THIS PURCHASE</small><b>${marketItemBenefit(item.id,rank+1)}</b></span>`:''}</div><p class="market-item-rule">${item.effect}</p>${action}${!full&&!affordable?`<small class="market-shortfall">${price-wallet} more ${shortfallUnit} needed</small>`:!item.kind?`<small class="market-shortfall">${rank} / ${item.maxRank} ranks owned</small>`:''}</article>`;
     }).join('')}</div><p class="shop-note">Gold starts at level 3 (Lv 10: 5, Lv 15: 7, Lv 20: 10, +1 per level after). Rare rocks drop in the woods.</p><div class="shop-feedback" role="status">${this.status}</div></section>`;
     const merchant = this.world.vendors.find(v => v.id === vendor.id)!;
     const portrait = document.createElement('img');
@@ -297,7 +293,7 @@ export class MarketScene extends Phaser.Scene {
       } else {
         audioSystem.play('ui-click');
       }
-      this.renderShop();
+      this.renderShop(button.closest<HTMLElement>('[data-shop-item]')?.dataset.shopItem);
     }));
     panel.querySelectorAll<HTMLButtonElement>('[data-equip]').forEach(button=>button.addEventListener('click',()=>{
       const itemId=button.dataset.equip as CosmeticId;
@@ -337,11 +333,15 @@ export class MarketScene extends Phaser.Scene {
       this.refreshHeaderBalances();
       this.renderShop(boughtId);
     }));
-    const focus=focusItem
-      ?(panel.querySelector<HTMLButtonElement>(`[data-buy="${focusItem}"]:not(:disabled)`)
-        ??panel.querySelector<HTMLButtonElement>(`[data-equip="${focusItem}"]:not(:disabled)`))
-      :undefined;
-    (focus??panel.querySelector<HTMLButtonElement>('.shop-close'))?.focus({preventScroll:true});
+    panel.querySelector<HTMLElement>('.market-shop')!.scrollTop = previousScroll;
+    const card = focusItem ? panel.querySelector<HTMLElement>(`[data-shop-item="${focusItem}"]`) : null;
+    const focus = card?.querySelector<HTMLButtonElement>('button:not(:disabled)') ?? card;
+    if (focus) {
+      focus.focus({ preventScroll: true });
+      focus.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    } else {
+      panel.querySelector<HTMLButtonElement>('.shop-close')?.focus({ preventScroll: true });
+    }
   }
 
   private closeShop(): void {
@@ -374,7 +374,14 @@ export class MarketScene extends Phaser.Scene {
   }
 
   private returnToTitle():void {if(this.leaving)return;this.leaving=true;this.scene.start('StartScene',{skipReview:true,characterId:this.character.id,weaponId:this.weaponId});}
-  private startAdventure():void {if(this.leaving)return;this.leaving=true;this.scene.start('GameScene',{characterId:this.character.id,weaponId:this.weaponId,skipReview:true});}
+  private startAdventure(): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    this.scene.start('BootScene', {
+      target: 'GameScene',
+      sceneData: { characterId: this.character.id, weaponId: this.weaponId, skipReview: true }
+    });
+  }
   private cleanup():void {
     window.removeEventListener('keydown',this.onKey);this.scale.off('resize',this.onResize);
     this.input.off('pointerdown',this.onMapClick,this);this.world?.destroy();this.root.innerHTML='';

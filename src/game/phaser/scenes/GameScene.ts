@@ -90,11 +90,12 @@ export class GameScene extends Phaser.Scene {
   private victoryInMs = 0;
   private visualsPaused = false;
   private reviewChoices?: UpgradeDefinition[];
-  private keys!: Record<'w' | 'a' | 's' | 'd' | 'up' | 'down' | 'left' | 'right' | 'space' | 'shift', Phaser.Input.Keyboard.Key>;
+  private keys!: Record<'w' | 'a' | 's' | 'd' | 'up' | 'down' | 'left' | 'right' | 'shift', Phaser.Input.Keyboard.Key>;
   private manualAimEnabled = false;
   private manualAimAngle = 0;
   private manualAimWorldPoint?: Vector2Like;
   private gamepadDashHeld = false;
+  private browserGamepadBlocked = false;
   private finishingReviewRun = false;
   private enemies: EnemyController[] = [];
   private projectiles: Projectile[] = [];
@@ -104,6 +105,16 @@ export class GameScene extends Phaser.Scene {
   private pausedDisplayed = false;
   private gameOverDisplayed = false;
   private readonly handleEscape = () => this.handleEscapePressed();
+  private readonly handleSpaceDash = (event: KeyboardEvent) => {
+    if (event.code !== 'Space' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (this.gameManager.state !== 'Playing' || this.debugSpriteSheetMenu?.isOpen) return;
+    if (event.target instanceof HTMLElement &&
+      event.target.closest('button, [role="button"], a[href], input, select, textarea, [contenteditable]')) return;
+
+    // Cancel page scrolling here so Space retains its native behavior on focused controls.
+    event.preventDefault();
+    if (!event.repeat) this.triggerDash();
+  };
   private readonly handlePointerDown = (pointer: Phaser.Input.Pointer) => {
     if (pointer.rightButtonDown() && this.gameManager.state === 'Playing' && !this.debugSpriteSheetMenu?.isOpen) {
       this.toggleManualAim();
@@ -168,10 +179,7 @@ export class GameScene extends Phaser.Scene {
     this.gameManager = new GameManager(this.selectedWeaponId, activeProfile, this.selectedCharacter.id, new BossSchedule(firstBoss));
     const rawDamagePlayer = this.gameManager.damagePlayer.bind(this.gameManager);
     this.gameManager.damagePlayer = (amount: number, source: 'contact' | 'direct' = 'direct') => {
-      if (!this.finishingReviewRun) {
-        if (this.player?.isDashing) return;
-        if (source === 'contact' && this.player?.isHitInvulnerable) return;
-      }
+      if (!this.finishingReviewRun && this.player?.isDashing) return;
       rawDamagePlayer(amount, source);
     };
     this.scenerySystem = new ScenerySystem(this, this.practiceRun ? undefined : this.gameManager.runId);
@@ -281,7 +289,7 @@ export class GameScene extends Phaser.Scene {
     const encounterHud = document.createElement('div');
     encounterHud.className = 'encounter-hud';
     encounterHud.append(...hudRoot.querySelectorAll('.boss-hud, .event-banner'));
-    hudRoot.append(encounterHud);
+    hudRoot.querySelector('.game-ui')!.append(encounterHud);
 
     this.player = new PlayerController(
       this,
@@ -301,7 +309,6 @@ export class GameScene extends Phaser.Scene {
       down: this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.DOWN),
       left: this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.LEFT),
       right: this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.RIGHT),
-      space: this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE),
       shift: this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.SHIFT)
     };
 
@@ -311,6 +318,7 @@ export class GameScene extends Phaser.Scene {
       encounterHud.remove();
     });
     this.input.keyboard?.on('keydown-ESC', this.handleEscape);
+    window.addEventListener('keydown', this.handleSpaceDash);
     this.input.on('pointerdown', this.handlePointerDown);
     if (import.meta.env.DEV && new URLSearchParams(location.search).get('review') === 'gameover') this.input.keyboard?.on('keydown-F10', this.finishReviewRun);
     if (review !== null) this.setupReview(review);
@@ -1111,7 +1119,10 @@ export class GameScene extends Phaser.Scene {
         saved: settlement.saved,
         onVisit: () => {
           audioSystem.play('ui-click');
-          this.scene.start('MarketScene', { characterId: this.selectedCharacter.id, weaponId: this.selectedWeaponId });
+          this.scene.start('BootScene', {
+            target: 'MarketScene',
+            sceneData: { characterId: this.selectedCharacter.id, weaponId: this.selectedWeaponId }
+          });
         }
       } : undefined,
       this.gameManager.getDamageBreakdown()
@@ -1193,8 +1204,7 @@ export class GameScene extends Phaser.Scene {
     return this.manualAimEnabled;
   }
 
-  private readDirectionVector(): Vector2Like {
-    const pad = this.readGamepadInput();
+  private readDirectionVector(pad = this.readGamepadInput()): Vector2Like {
     const touch = this.uiManager?.getTouchMoveVector() ?? { x: 0, y: 0 };
     const kx = Number(this.keys.d.isDown || this.keys.right.isDown)
       - Number(this.keys.a.isDown || this.keys.left.isDown);
@@ -1213,10 +1223,8 @@ export class GameScene extends Phaser.Scene {
     const pad = this.readGamepadInput();
     const padDashJustPressed = pad.dashDown && !this.gamepadDashHeld;
     this.gamepadDashHeld = pad.dashDown;
-    const keyDashJustPressed =
-      Phaser.Input.Keyboard.JustDown(this.keys.space) ||
-      Phaser.Input.Keyboard.JustDown(this.keys.shift);
-    const dir = this.readDirectionVector();
+    const keyDashJustPressed = Phaser.Input.Keyboard.JustDown(this.keys.shift);
+    const dir = this.readDirectionVector(pad);
     return {
       x: dir.x,
       y: dir.y,
@@ -1241,19 +1249,24 @@ export class GameScene extends Phaser.Scene {
       rawX === 0 &&
       rawY === 0 &&
       !dashDown &&
+      !this.browserGamepadBlocked &&
       typeof navigator !== 'undefined' &&
       typeof navigator.getGamepads === 'function'
     ) {
-      const browserPads = navigator.getGamepads();
-      for (const pad of browserPads) {
-        if (!pad || !pad.connected) continue;
-        const ax = pad.axes[0] ?? 0;
-        const ay = pad.axes[1] ?? 0;
-        const dpadX = Number(Boolean(pad.buttons[15]?.pressed)) - Number(Boolean(pad.buttons[14]?.pressed));
-        const dpadY = Number(Boolean(pad.buttons[13]?.pressed)) - Number(Boolean(pad.buttons[12]?.pressed));
-        rawX += ax + dpadX;
-        rawY += ay + dpadY;
-        if (pad.buttons[0]?.pressed || pad.buttons[1]?.pressed) dashDown = true;
+      try {
+        for (const pad of navigator.getGamepads()) {
+          if (!pad || !pad.connected) continue;
+          const ax = pad.axes[0] ?? 0;
+          const ay = pad.axes[1] ?? 0;
+          const dpadX = Number(Boolean(pad.buttons[15]?.pressed)) - Number(Boolean(pad.buttons[14]?.pressed));
+          const dpadY = Number(Boolean(pad.buttons[13]?.pressed)) - Number(Boolean(pad.buttons[12]?.pressed));
+          rawX += ax + dpadX;
+          rawY += ay + dpadY;
+          if (pad.buttons[0]?.pressed || pad.buttons[1]?.pressed) dashDown = true;
+        }
+      } catch (error) {
+        if (!(error instanceof DOMException) || error.name !== 'SecurityError') throw error;
+        this.browserGamepadBlocked = true;
       }
     }
 
@@ -1383,6 +1396,7 @@ export class GameScene extends Phaser.Scene {
     this.reviewControls?.remove(); this.reviewControls = undefined;
     this.anims.resumeAll();
     this.input.keyboard?.off('keydown-ESC', this.handleEscape);
+    window.removeEventListener('keydown', this.handleSpaceDash);
     this.input.keyboard?.off('keydown-F10', this.finishReviewRun);
     this.input.off('pointerdown', this.handlePointerDown);
     for (const notice of this.floatingNotices) {

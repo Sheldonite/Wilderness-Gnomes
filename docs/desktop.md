@@ -24,10 +24,10 @@ Every push to `main` already builds the game and publishes it to GitHub Pages, t
 
 The title screen's **Check for updates** button compares the commit of the build currently
 loaded with that manifest. If main is newer it offers **Download update**, fetches the
-changed files from Pages into `%APPDATA%\wilderness-gnomes\bundles\<commit>\`, verifies
-each checksum, then **Reload with update** switches to it. Unchanged files are copied from the
-previous bundle instead of re-downloaded, and only the newest bundle is kept. The exe ships
-with the `dist/` it was built from and falls back to it if no bundle has been pulled.
+changed files from Pages into `%APPDATA%\wilderness-gnomes\bundles\<commit>\` and verifies
+each checksum. **Reload with update** opens the staged build and makes it the next startup
+build after the page loads. An unchanged local file is reused only if it matches the checksum.
+The previous build stays available for recovery. The exe also carries the build it shipped with.
 
 The badge reads `build <commit> · app v<version>`: the first is the game bundle, the second
 the shell.
@@ -58,9 +58,10 @@ during an update or uninstall (`deleteAppDataOnUninstall: false`).
 
 As a second copy, `src/desktop/saves.ts` mirrors every `wilderness-gnomes*` storage key to
 `%APPDATA%\wilderness-gnomes\saves\progress.json` a few seconds after any change and on
-exit, keeping the previous version in `progress.previous.json`. On launch, any key missing
-from browser storage is restored from that file before the game reads it. Copying the
-`saves` folder to another machine moves progress with it.
+exit, keeping the previous version in `progress.previous.json`. On launch, the desktop app
+restores missing keys from the latest readable snapshot. If the browser wallet is malformed,
+the game first tries to recover a valid wallet from the desktop copies. If a backup write
+temporarily fails, the app retries it. Copying the `saves` folder to a fresh profile moves progress with it.
 
 Both mechanisms are keyed to `appId` in `electron-builder.yml`; changing it would start a new
 profile folder, so leave it alone.

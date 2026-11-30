@@ -28,6 +28,7 @@ export interface ProjectileOptions {
   playerAnchor?: Vector2Like;
   splashRadius?: number;
   splashDamageRatio?: number;
+  sweepOrigin?: Vector2Like;
   source?: DamageSourceId;
 }
 
@@ -45,8 +46,11 @@ export class Projectile {
   private readonly baseSpeed: number;
   private behavior: ProjectileBehavior;
   private boomerangPhase: 'outbound' | 'returning' = 'outbound';
-  private pendingBurst?: { x: number; y: number; excludeId: number };
+  private boomerangBounceTarget?: CombatTarget;
+  private boomerangRicochetFinished = false;
+  private pendingBurst?: { x: number; y: number; excludeId: number; damage: number };
   private lifetimeLimitMs: number;
+  previousPosition?: Vector2Like;
   ageMs = 0;
   isDead = false;
   private trailMs = 0;
@@ -95,6 +99,7 @@ export class Projectile {
       return;
     }
 
+    if (this.options.sweepOrigin) this.previousPosition = this.ageMs === 0 ? this.options.sweepOrigin : this.position;
     const dt = deltaMs / 1000;
     this.ageMs += deltaMs;
 
@@ -127,7 +132,15 @@ export class Projectile {
     const speed = this.baseSpeed || Math.hypot(this.velocity.x, this.velocity.y) || 480;
     const maxRange = this.options.boomerangRange ?? 270;
 
-    if (this.boomerangPhase === 'outbound') {
+    const bounceTarget = this.boomerangBounceTarget;
+    if (bounceTarget && !bounceTarget.isDead) {
+      const dx = bounceTarget.position.x - this.sprite.x, dy = bounceTarget.position.y - this.sprite.y;
+      const heading = normalize(dx, dy);
+      const step = Math.min(speed * dt, Math.hypot(dx, dy));
+      this.velocity.x = heading.x * speed;
+      this.velocity.y = heading.y * speed;
+      this.sprite.setPosition(this.sprite.x + heading.x * step, this.sprite.y + heading.y * step);
+    } else if (this.boomerangPhase === 'outbound') {
       const distOut = Math.hypot(this.sprite.x - this.spawnOrigin.x, this.sprite.y - this.spawnOrigin.y);
       const progress = Math.min(1, distOut / maxRange);
       // Curve progressively near the apex before turning back so initial aim stays accurate.
@@ -179,35 +192,40 @@ export class Projectile {
     this.sprite.scene.events.emit('presentation:trail', this.position, 0xff9e3d);
   }
 
-  markHit(enemyId: number, enemies: CombatTarget[]): void {
+  /** Returns true when a ricochet cuts the current collision pass short. */
+  markHit(enemyId: number, enemies: CombatTarget[], impact?: Vector2Like): boolean {
+    const position = impact ?? this.position;
     if (this.behavior === 'boomerang') {
       this.flight.hitEnemyIds.add(enemyId);
-      return;
+      if (this.options.mode === 'bounce' && !this.boomerangRicochetFinished) {
+        this.boomerangBounceTarget = this.flight.ricochet(position, enemies);
+        if (this.boomerangBounceTarget) return true;
+        this.boomerangRicochetFinished = true;
+        this.flight.split(position, enemies, this.velocity);
+      }
+      return false;
     }
     if (this.behavior === 'burst') {
       this.flight.hitEnemyIds.add(enemyId);
-      return;
+      return false;
     }
     if (this.behavior === 'lantern') {
-      this.flight.hitEnemyIds.add(enemyId);
-      this.pendingBurst = { x: this.sprite.x, y: this.sprite.y, excludeId: enemyId };
-      const direction = this.flight.hit(enemyId, this.position, enemies, this.velocity);
-      if (!direction) {
-        this.isDead = true;
-        return;
-      }
-      const speed = Math.hypot(this.velocity.x, this.velocity.y);
-      this.velocity.x = direction.x * speed;
-      this.velocity.y = direction.y * speed;
-      this.sprite.setRotation(Math.atan2(this.velocity.y, this.velocity.x));
-      return;
+      this.pendingBurst = { ...position, excludeId: enemyId, damage: this.damage };
     }
 
-    const direction = this.flight.hit(enemyId, this.position, enemies, this.velocity);
-    if (!direction) { this.isDead = true; return; }
+    const direction = this.flight.hit(enemyId, position, enemies, this.velocity);
+    if (!direction) {
+      if (impact) this.sprite.setPosition(impact.x, impact.y);
+      this.isDead = true;
+      return false;
+    }
     const speed = Math.hypot(this.velocity.x, this.velocity.y);
+    const redirected = Math.abs(direction.x * this.velocity.y - direction.y * this.velocity.x) > 1e-6 ||
+      direction.x * this.velocity.x + direction.y * this.velocity.y < 0;
+    if (impact && redirected) this.sprite.setPosition(impact.x, impact.y);
     this.velocity.x = direction.x * speed; this.velocity.y = direction.y * speed;
     this.sprite.setRotation(Math.atan2(this.velocity.y, this.velocity.x));
+    return Boolean(impact && redirected);
   }
 
   /** Chain Lightning & Lantern ember splash: spawn any secondary projectiles owed. */
@@ -217,7 +235,7 @@ export class Projectile {
       this.pendingBurst = undefined;
       const splashRadius = this.options.splashRadius ?? 84;
       const splashRatio = this.options.splashDamageRatio ?? 0.75;
-      const splashDamage = Math.max(1, Math.round(this.flight.damage * splashRatio));
+      const splashDamage = Math.max(1, Math.round(burstInfo.damage * splashRatio));
       const burst = new Projectile(
         this.sprite.scene,
         burstInfo.x,
@@ -243,10 +261,12 @@ export class Projectile {
     const split = this.flight.pendingSplit;
     if (!split) return;
     this.flight.pendingSplit = undefined;
-    const speed = Math.hypot(this.velocity.x, this.velocity.y);
+    const speed = Math.hypot(this.velocity.x, this.velocity.y) || this.baseSpeed;
     for (const direction of split.directions) {
       const child = new Projectile(this.sprite.scene, this.sprite.x, this.sprite.y,
-        { x: direction.x * speed, y: direction.y * speed }, this.lifetime, split.damage, split.bounces, { ...this.options, chainTier: -1, retention: 1, mode: 'bounce', pierces: 0, behavior: 'direct' });
+        { x: direction.x * speed, y: direction.y * speed }, this.lifetime, split.damage, split.bounces, {
+          ...this.options, chainTier: -1, retention: 1, mode: 'bounce', pierces: 0, behavior: 'direct', sweepOrigin: undefined
+        });
       for (const id of this.flight.hitEnemyIds) child.hitEnemyIds.add(id);
       child.sprite.setDisplaySize(this.sprite.displayWidth * .7, this.sprite.displayHeight * .7);
       projectiles.push(child);

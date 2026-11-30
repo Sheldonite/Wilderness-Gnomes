@@ -12,7 +12,9 @@ contextBridge.exposeInMainWorld('desktop', {
   version: info.version,
   commit: info.commit,
   loadSaves: () => ipcRenderer.sendSync('saves:load'),
-  storeSaves: entries => ipcRenderer.invoke('saves:store', entries),
+  loadPreviousSaves: () => ipcRenderer.sendSync('saves:load-previous'),
+  storeSaves: (entries, preservePrevious) => ipcRenderer.invoke('saves:store', entries, preservePrevious),
+  storeSavesSync: (entries, preservePrevious) => ipcRenderer.sendSync('saves:store-sync', entries, preservePrevious),
   // Game bundle: the latest build of main, published to GitHub Pages.
   checkForBundle: () => ipcRenderer.invoke('bundle:check'),
   downloadBundle: () => ipcRenderer.invoke('bundle:download'),

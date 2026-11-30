@@ -149,6 +149,15 @@ button:focus-visible{outline:2px dashed var(--gold);outline-offset:5px}
 .market-directory small{color:#e8d6b0;font-style:italic}
 .market-directory b{font-family:var(--display);text-shadow:0 1px 0 #1d1006}
 .vendor-symbol{background:#1a0e0666;border-radius:50%}
+.market-item:focus-visible{outline:2px solid #73834a;outline-offset:2px}
+@media(max-width:650px){
+  .market-header .market-eyebrow{font-size:7px}
+  .market-back{flex-shrink:0}
+  .market-balances .market-purse{padding:8px 11px}
+  .market-directory{grid-template-rows:repeat(2,minmax(0,1fr))}
+  .market-directory>button{padding:4px 8px}
+  .market-directory small{display:none}
+}
 .market-directions,.market-adventure{font-family:var(--display)}
 .market-adventure{color:var(--gold)}
 .market-interact button{padding:10px 18px;font-family:var(--display);color:var(--cream);text-shadow:var(--carved)}
@@ -223,6 +232,7 @@ button:focus-visible{outline:2px dashed var(--gold);outline-offset:5px}
 #ui-root .run-stats b{font:700 18px var(--display);color:var(--cream);text-shadow:var(--outline-text)}
 #ui-root .run-stats svg{width:16px;height:16px;color:var(--gold);filter:drop-shadow(0 1px 1px #000)}
 /* pause & quick controls, top right */
+.hud-top-right{display:contents}
 #ui-root .hud-controls{top:10px;right:10px;gap:6px}
 #ui-root .hud-controls .pause-button,#ui-root .mute-button{position:static;top:auto;right:auto;width:38px;height:38px;padding:0;justify-content:center;border-radius:50%;
   background:var(--walnut);border:1px solid var(--walnut-edge);border-image:none;box-shadow:var(--panel-shadow);filter:none;color:var(--gold)}
@@ -348,16 +358,35 @@ button:focus-visible{outline:2px dashed var(--gold);outline-offset:5px}
 #ui-root .upgrade-receipt strong{font-family:var(--display);color:var(--gold)}
 #ui-root .upgrade-receipt span{color:#f1e2c0}
 @media(max-width:600px){
-  .hero-info{width:130px}
-  #ui-root .hud-controls{top:8px;right:8px;gap:5px}
+  #ui-root .game-ui{
+    position:absolute;inset:0;display:grid;grid-template-columns:minmax(0,1fr) auto;
+    grid-template-rows:auto auto auto 1fr;align-items:start;gap:5px 8px;padding:8px 10px 0
+  }
+  .hero-card{position:static;grid-area:1/1;justify-self:start;max-width:100%;gap:8px;padding:6px 8px}
+  .hero-info{width:130px;min-width:0}
+  #ui-root .health-heading{gap:4px}
+  #ui-root .health-heading strong{font-size:13px}
+  #ui-root .health-value{white-space:nowrap}
+  .companion-badge{display:grid;grid-template-columns:18px minmax(0,1fr);gap:2px 4px}
+  .companion-pips{grid-column:2;flex-wrap:wrap;margin:0}
+  .hud-top-right{display:flex;grid-area:1/2;flex-direction:column;align-items:flex-end;gap:6px}
+  #ui-root .hud-controls{position:static;gap:5px}
   #ui-root .hud-controls .pause-button,#ui-root .mute-button{width:34px;height:34px}
   #ui-root .aim-button{height:34px;padding:0 9px;font-size:11px}
-  #ui-root .run-stats{left:auto;right:10px;transform:none;top:48px;gap:12px}#ui-root .run-stats b{font-size:15px}
-  #ui-root .status-strip{top:84px;left:10px;max-width:calc(100vw - 20px)}
-  #ui-root .boss-hud,#ui-root .event-banner,#ui-root .encounter-hud{top:118px}.rare-rock-toast{top:170px}
+  #ui-root .run-stats{position:static;transform:none;gap:12px}
+  #ui-root .run-stats b{font-size:15px}
+  #ui-root .status-strip{position:static;grid-area:2/1/3/-1;max-width:100%}
+  #ui-root .encounter-hud{position:static;grid-area:3/1/4/-1;justify-self:center;transform:none}
+  .rare-rock-toast{top:170px}
   #ui-root .touch-joystick{left:14px;bottom:28px;width:104px;height:104px}
   #ui-root .joystick-knob{width:42px;height:42px}
   #ui-root .touch-dash-button{right:14px;bottom:34px;width:68px;height:68px}
+}
+@media(max-width:375px){
+  #ui-root .aim-button{width:34px;padding:0}
+  #ui-root .aim-button .hud-btn-label{display:none}
+  #ui-root .hud-portrait{width:44px;height:44px}
+  #ui-root .hud-portrait img{height:50px;clip-path:circle(21px at 50% 20px)}
 }
 @media(max-height:700px){
   .levelup-actions{margin-top:9px;gap:8px}.levelup-action-button{min-height:34px;padding:6px 12px;font-size:12px}

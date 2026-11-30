@@ -3,12 +3,10 @@ import { SHELDON_DIRECTIONS, SHELDON_FRAME_WIDTH, SHELDON_FRAME_HEIGHT, SHELDON_
 
 export const SHELDON_TEXTURE = 'player-sheldon';
 export const SHELDON_REFERENCE_TEXTURE = 'sheldon-approved';
-export const SHELDON_REFERENCE_URL = new URL('../../assets/sprites/sheldon/approved.png', import.meta.url).href;
 const atlasUrl = new URL('../../assets/sprites/sheldon/sheldon-atlas.png', import.meta.url).href;
 
 export function preloadSheldon(scene: Phaser.Scene): void {
   scene.load.spritesheet(SHELDON_TEXTURE, atlasUrl, { frameWidth: SHELDON_FRAME_WIDTH, frameHeight: SHELDON_FRAME_HEIGHT });
-  if (import.meta.env.DEV) scene.load.image(SHELDON_REFERENCE_TEXTURE, SHELDON_REFERENCE_URL);
 }
 
 export function createSheldonAnimations(scene: Phaser.Scene): void {

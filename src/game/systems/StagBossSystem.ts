@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { STAG, STAG_LOOK } from '../config/stagBoss';
+import { reducedMotion } from '../config/presentation';
 import { scaledBossHealth } from '../core/BossSchedule';
 import { StagEncounter, type StagHit } from '../core/StagEncounter';
 import type { GameManager } from '../core/GameManager';
@@ -75,7 +76,7 @@ export class StagBossSystem {
     if (this.encounter.volley) this.flingShards(this.encounter.volley.origin, this.encounter.volley.directions);
     if (this.encounter.bellowed) {
       this.roarMs = 0; this.roarAt = { ...this.boss.position };
-      this.scene.cameras.main.shake(260, .006);
+      if (!reducedMotion()) this.scene.cameras.main.shake(260, .006);
       if (this.encounter.bellowHit) {
         this.game.slowPlayer(STAG.bellowSlowMs, STAG.bellowSlow);
         this.announce('Shaken by the roar! You are slowed!');
@@ -157,10 +158,13 @@ export class StagBossSystem {
         this.graphics.fillStyle(0xfff1a6, .95).fillCircle(head.x + Math.cos(a) * 28, head.y + Math.sin(a) * 9, 5);
       }
     }
-    if (this.encounter.swept) { this.scene.events.emit('presentation:level', this.boss.position); this.scene.cameras.main.shake(120, .003); }
+    if (this.encounter.swept) {
+      this.scene.events.emit('presentation:level', this.boss.position);
+      if (!reducedMotion()) this.scene.cameras.main.shake(120, .003);
+    }
     for (const p of this.encounter.impacts) {
       this.scene.events.emit('presentation:level', p);
-      this.scene.cameras.main.shake(180, .004);
+      if (!reducedMotion()) this.scene.cameras.main.shake(180, .004);
     }
     if (phase !== this.lastPhase) {
       this.lastPhase = phase;

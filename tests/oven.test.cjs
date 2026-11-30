@@ -30,7 +30,7 @@ function cycleTo(fight, attack, health = 1, where = player) {
   assert.equal(fight.attack, attack);
 }
 
-function loadOvenSystemsWithMock() {
+function loadOvenSystemsWithMock({ reduceMotion = false } = {}) {
   const emittedEvents = [];
   const noop = () => undefined;
   const makeGraphics = () => {
@@ -123,7 +123,7 @@ function loadOvenSystemsWithMock() {
       module: mod,
       exports: mod.exports,
       Math, Number, Set, Map, Array, Object, Infinity, performance, console,
-      window: { matchMedia: () => ({ matches: false, addEventListener: noop, removeEventListener: noop }) },
+      window: { matchMedia: () => ({ matches: reduceMotion, addEventListener: noop, removeEventListener: noop }) },
       document: {
         createElement: () => {
           const captionEl = { textContent: '' };
@@ -609,4 +609,24 @@ test('the Oven closes a large gap before locking taco warnings in the open woods
   assert.equal(fight.phase, 'windup');
   assert.deepEqual(fight.warnings[1], wanderer);
   assert.ok(fight.warnings.every(warning => warning.x < 0 && warning.y > 3200));
+});
+
+test('Oven impact keeps its audio and suppresses camera shake with reduced motion', () => {
+  for (const reduceMotion of [false, true]) {
+    const { scene, emittedEvents, load } = loadOvenSystemsWithMock({ reduceMotion });
+    let shakes = 0;
+    scene.cameras.main.shake = () => { shakes++; };
+    const { OvenBossSystem } = load('src/game/systems/OvenBossSystem.ts');
+    const system = new OvenBossSystem(scene, new GameManager(), new SceneryNavigation(false, false, true));
+    system.spawnEncounter(player, []);
+
+    for (let i = 0; i < 200 && system.encounter.phase !== 'overheated'; i++) {
+      system.update(50, player, 18);
+      system.boss.update(50, player);
+    }
+
+    assert.equal(system.encounter.phase, 'overheated');
+    assert.ok(emittedEvents.some(event => event.event === 'audio:play' && event.args[0] === 'boss-impact'));
+    assert.equal(shakes > 0, !reduceMotion);
+  }
 });

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { BUZZARD, BUZZARD_LOOK } from '../config/buzzardBoss';
+import { reducedMotion } from '../config/presentation';
 import { scaledBossHealth } from '../core/BossSchedule';
 import { BuzzardEncounter, type BuzzardHit } from '../core/BuzzardEncounter';
 import type { GameManager } from '../core/GameManager';
@@ -109,7 +110,7 @@ export class BuzzardBossSystem {
     if (gust && phase === 'gustWindup') this.drawCone(gust.origin, gust.direction, .16, .7);
     if (this.encounter.blown) {
       this.gustMs = 0; this.gustCone = this.encounter.blown;
-      this.scene.cameras.main.shake(160, .004);
+      if (!reducedMotion()) this.scene.cameras.main.shake(160, .004);
     }
     if (this.gustMs >= 0 && this.gustCone) {
       this.gustMs += deltaMs;

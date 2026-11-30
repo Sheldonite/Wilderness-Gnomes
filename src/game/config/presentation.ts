@@ -1,4 +1,3 @@
-import title from '../../assets/storybook/woodland-title.png';
 import ground from '../../assets/storybook/moss-ground.png';
 import props from '../../assets/storybook/woodland-props-source.png';
 import water from '../../assets/storybook/stream-water.png';
@@ -6,7 +5,7 @@ import bridge from '../../assets/storybook/timber-bridge-source.png';
 import crossbow from '../../assets/storybook/heartwood-crossbow.png';
 import crossbowTop from '../../assets/storybook/heartwood-crossbow-top.png';
 
-export const ART = { title, ground, props, water, bridge, crossbow, crossbowTop } as const;
+export const ART = { ground, props, water, bridge, crossbow, crossbowTop } as const;
 export const LOOK = {
   worldPadding: 160,
   color: { ink: 0x203a2e, moss: 0x6c814e, gold: 0xe8c57b, cream: 0xfff0cb, spell: 0x83e4f5, quarrel: 0xd5a35c, xp: 0x9af0bd },

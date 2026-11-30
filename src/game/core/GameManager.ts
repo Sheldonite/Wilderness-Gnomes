@@ -45,6 +45,7 @@ export class GameManager {
   private wardWasUnlocked = false;
   private wardReadyAt = 0;
   private wardProtectedUntil = 0;
+  private contactInvulnerableUntil = 0;
   /** Living Bark: leaves currently on the ward, and when the next one regrows. */
   wardLeaves = 0;
   private nextLeafAt = 0;
@@ -244,8 +245,12 @@ export class GameManager {
     }
 
     const gained = amount > 0 ? Math.round(amount * this.getComboXpMultiplier()) : amount;
-    this.xp += gained;
-    if (this.xp < this.xpToNextLevel) {
+    return this.gainXp(gained);
+  }
+
+  private gainXp(amount: number): boolean {
+    this.xp += amount;
+    if (this.state !== 'Playing' || this.xp < this.xpToNextLevel) {
       return false;
     }
 
@@ -314,7 +319,7 @@ export class GameManager {
     this.playerStats.shrineAttackSpeedBonus = reward.attackSpeedBonus;
     this.playerStats.shrineMoveSpeedBonus = reward.moveSpeedBonus;
     if (reward.xpBurst > 0) {
-      this.xp += reward.xpBurst;
+      this.gainXp(reward.xpBurst);
     }
   }
 
@@ -367,7 +372,7 @@ export class GameManager {
       return;
     }
 
-    if (amount <= 0) return;
+    if (amount <= 0 || (source === 'contact' && this.elapsedMs < this.contactInvulnerableUntil)) return;
     const bark = this.bark;
     if (source === 'contact' && bark) {
       if (!this.barkGrown) { this.barkGrown = true; this.wardLeaves = bark.leaves; }
@@ -388,7 +393,11 @@ export class GameManager {
         return;
       }
     }
-    this.playerStats.health = Math.max(0, this.playerStats.health - amount * this.marketBonuses.damageTakenMultiplier);
+    const healthBefore = this.playerStats.health;
+    this.playerStats.health = Math.max(0, healthBefore - amount * this.marketBonuses.damageTakenMultiplier);
+    if (this.playerStats.health < healthBefore) {
+      this.contactInvulnerableUntil = this.elapsedMs + BALANCE.player.contactInvulnerabilityMs;
+    }
     if (this.playerStats.health <= 0) {
       this.state = 'GameOver';
     }

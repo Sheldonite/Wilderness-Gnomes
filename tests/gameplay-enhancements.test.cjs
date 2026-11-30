@@ -341,6 +341,87 @@ test('lantern orbs deal AoE ember splash on impact and on expiry', () => {
   assert.equal(e4.hp, 500 - 30);
 });
 
+test('the lantern and boomerang use Ricochet ranks and release the awakened split after their chain', () => {
+  const { load, scene } = loadWithPhaserMocks();
+  const { WeaponSystem } = load('src/game/systems/WeaponSystem.ts');
+  const { CollisionSystem } = load('src/game/systems/CollisionSystem.ts');
+  const player = { position: { x: 0, y: 0 }, radius: 18 };
+
+  for (const weaponId of ['boomerang', 'lantern']) for (const rank of [1, 5, 10]) {
+    const game = new GameManager(weaponId, undefined, 'sheldon');
+    game.playerStats.abilityRanks['ricochet-charm'] = rank;
+    const first = makeEnemy(1, 90, 0);
+    const second = makeEnemy(2, 90, 135);
+    const enemies = [first, second];
+    const projectiles = [];
+    const weapon = new WeaponSystem(scene);
+    const collisions = new CollisionSystem();
+    const resolver = new CombatResolver(() => undefined);
+    weapon.update(350, player.position, game.playerStats, enemies, projectiles);
+    const original = projectiles[0];
+    for (let time = 16; time <= 800 && second.hits === 0; time += 16) {
+      for (const projectile of projectiles) projectile.update(16);
+      collisions.update(time, player, game, enemies, projectiles, [], resolver.damage);
+    }
+
+    assert.equal(first.hp, 500 - WEAPONS[weaponId].projectileDamage);
+    const retention = rank >= 5 ? 1 : ABILITIES.ricochet.retention;
+    assert.ok(Math.abs(second.hp - (500 - WEAPONS[weaponId].projectileDamage * retention)) < 1e-6);
+    const splashCount = weaponId === 'lantern' ? 2 : 0;
+    const splitCount = rank >= 5 ? ABILITIES.ricochet.chain[rank === 5 ? 0 : 1].splitCount : 0;
+    assert.equal(projectiles.length, 1 + splashCount + splitCount);
+    assert.equal(original.isDead, weaponId === 'lantern');
+  }
+});
+
+test('a crossbow quarrel hits the nearest enemy in the muzzle path before piercing farther targets', () => {
+  const { load, scene } = loadWithPhaserMocks();
+  const { WeaponSystem } = load('src/game/systems/WeaponSystem.ts');
+  const { CollisionSystem } = load('src/game/systems/CollisionSystem.ts');
+  const game = new GameManager('crossbow', undefined, 'sheldon');
+  const player = { position: { x: 0, y: 0 }, radius: 18 };
+  const near = makeEnemy(1, 30, 0);
+  const far = makeEnemy(2, 90, 0);
+  const enemies = [far, near];
+  const projectiles = [];
+  const resolver = new CombatResolver(() => undefined);
+  new WeaponSystem(scene).update(350, player.position, game.playerStats, enemies, projectiles);
+  assert.equal(projectiles[0].position.x, WEAPONS.crossbow.muzzleOffset);
+  projectiles[0].update(64);
+  new CollisionSystem().update(64, player, game, enemies, projectiles, [], resolver.damage);
+  assert.equal(near.hp, 500 - WEAPONS.crossbow.projectileDamage);
+  assert.equal(far.hp, 500 - WEAPONS.crossbow.projectileDamage * WEAPONS.crossbow.extraTargetRetention);
+});
+
+test('one collision frame can only apply one body hit and direct damage still bypasses that protection', () => {
+  const { load } = loadWithPhaserMocks();
+  const { CollisionSystem } = load('src/game/systems/CollisionSystem.ts');
+  const game = new GameManager();
+  const player = { position: { x: 0, y: 0 }, radius: 18 };
+  const enemies = [[27, 0], [-27, 0], [0, 27], [0, -27]].map(([x, y], id) => ({
+    ...makeEnemy(id, x, y), contactDamage: 11, lastContactDamageAt: -Infinity
+  }));
+  new CollisionSystem().update(0, player, game, enemies, [], [], () => {});
+  assert.equal(game.playerStats.health, 89);
+  game.damagePlayer(5, 'direct');
+  assert.equal(game.playerStats.health, 84);
+  game.update(BALANCE.player.contactInvulnerabilityMs);
+  game.damagePlayer(11, 'contact');
+  assert.equal(game.playerStats.health, 73);
+});
+
+test('results record vulnerability-adjusted health loss and exclude overkill', () => {
+  const game = new GameManager();
+  const resolver = new CombatResolver(() => undefined, (amount, source) => game.recordDamage(source, amount));
+  const boss = {
+    id: 1, position: { x: 0, y: 0 }, radius: 16, isDead: false, health: 120,
+    takeDamage(amount) { this.health -= amount * 0.5; return this.health <= 0; }
+  };
+  resolver.damage(boss, 200, 'weapon');
+  resolver.damage(boss, 200, 'companion');
+  assert.deepEqual(game.getDamageBreakdown().map(({ id, damage }) => [id, damage]), [['weapon', 100], ['companion', 20]]);
+});
+
 test('rerolls, skipUpgradeForBonus, damage breakdown, and HudSnapshot work accurately', () => {
   const gm = new GameManager('crossbow', undefined, 'ron');
   assert.equal(gm.rerollsRemaining, 1);
@@ -620,6 +701,16 @@ test('Woodland Shrines spawn every ~2.5 min and RunEventSystem delivers choice-f
   gm.update(6000);
   assert.equal(gm.playerStats.shrineAttackSpeedBonus, 0);
   assert.equal(gm.playerStats.shrineMoveSpeedBonus, 0);
+});
+
+test('a campfire immediately opens the earned upgrade and keeps surplus XP', () => {
+  const game = new GameManager();
+  game.addXp(game.xpToNextLevel - 1);
+  game.grantShrineReward();
+  assert.equal(game.level, 2);
+  assert.equal(game.state, 'LevelUpPaused');
+  assert.equal(game.upgradeSource, 'level');
+  assert.equal(game.xp, WOODLAND_SHRINE_REWARD.xpBurst - 1);
 });
 
 test('wilds shrines, enemy rings and stampede lanes remain near the player beyond the old map', () => {

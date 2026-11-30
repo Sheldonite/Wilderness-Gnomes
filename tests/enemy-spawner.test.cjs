@@ -60,22 +60,22 @@ function assertOutside(enemy, view) {
   `spawn (${x}, ${y}) must be outside ${JSON.stringify(view)}`);
 }
 
-test('wilds spawn positions depend on the player rather than camera size and avoid overlapping a batch', () => {
+test('wilds spawns stay offscreen at small and large viewport sizes without overlapping a batch', () => {
   const player = { x: -1300, y: 4300 };
-  const runs = [[640, 360], [180, 640]].map(([halfW, halfH]) => harness({
+  const runs = [[640, 360], [180, 640], [1280, 800]].map(([halfW, halfH]) => harness({
     level: 1, navigation: new SceneryNavigation(false, false, true),
     view: { left: player.x - halfW, right: player.x + halfW, top: player.y - halfH, bottom: player.y + halfH }
   }));
-  for (const run of runs) run.update();
-  const positions = run => run.enemies.map(enemy => [enemy.position.x, enemy.position.y]);
-  const [first, second] = runs.map(positions);
-  assert.deepEqual(first, second);
-  assert.ok(first.length >= 2);
-  assert.notDeepEqual(first[0], first[1]);
-  for (const [x, y] of first) {
-    const distance = Math.hypot(x - player.x, y - player.y);
-    assert.ok(Math.abs(distance - BALANCE.spawner.spawnMinDistance) < 1e-6);
-    assert.ok(x < 0 && y > 3200);
+  for (const run of runs) {
+    run.update();
+    assert.equal(run.enemies.length, run.spawnBatch(0));
+    assert.notDeepEqual(run.enemies[0].position, run.enemies[1].position);
+    const { left, right, top, bottom } = run.camera.worldView;
+    const clearance = BALANCE.spawner.spawnOutsideViewPadding - 1e-6;
+    for (const { position: { x, y } } of run.enemies) {
+      assert.ok(Math.hypot(x - player.x, y - player.y) >= BALANCE.spawner.spawnMinDistance - 1e-6);
+      assert.ok(x <= left - clearance || x >= right + clearance || y <= top - clearance || y >= bottom + clearance);
+    }
   }
 });
 

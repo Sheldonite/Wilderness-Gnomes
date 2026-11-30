@@ -5,6 +5,7 @@ export interface CombatTarget {
   isDead: boolean;
   position: Vector2Like;
   radius: number;
+  health?: number;
   takeDamage(amount: number): boolean;
 }
 export type DealDamage = (target: CombatTarget, amount: number, source?: DamageSourceId) => void;
@@ -19,9 +20,15 @@ export class CombatResolver {
   ) {}
 
   readonly damage: DealDamage = (target, amount, source = 'weapon') => {
-    if (target.isDead || this.defeated.has(target.id) || amount <= 0) return;
-    this.onDamage?.(amount, source, target);
-    if (target.takeDamage(amount)) {
+    if (target.isDead || this.defeated.has(target.id) || !Number.isFinite(amount) || amount <= 0) return;
+    const healthBefore = target.health;
+    const killed = target.takeDamage(amount);
+    const healthAfter = target.health;
+    const dealt = healthBefore !== undefined && healthAfter !== undefined
+      ? Math.max(0, healthBefore - Math.max(0, healthAfter))
+      : amount;
+    if (dealt > 0) this.onDamage?.(dealt, source, target);
+    if (killed) {
       target.isDead = true;
       this.defeated.add(target.id);
       this.onDefeat(target);

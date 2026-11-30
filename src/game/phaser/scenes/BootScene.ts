@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
-import { preloadSheldon, createSheldonAnimations } from '../../config/sheldonSprite';
+import { preloadSheldon, createSheldonAnimations, SHELDON_REFERENCE_TEXTURE } from '../../config/sheldonSprite';
 import ronSpriteSheetUrl from '../../../assets/sprites/ron/ron-atlas.png';
 import tobiasSheetUrl from '../../../assets/sprites/tobias-tuna-sheet.png';
+import marketSquareUrl from '../../../assets/storybook/newnan-market-square.png';
 import { RON_FRAME_WIDTH, RON_FRAME_HEIGHT, RON_REFERENCE_TEXTURE, RON_SPRITE_KEY, createRonAnimations } from '../../config/ronSprite';
 import { TOBIAS_FRAME_SIZE, TOBIAS_SPRITE_KEY, createTobiasAnimations } from '../../config/tobiasSprite';
 import { OVEN_TEXTURE, ovenSourceUrl, createOvenFrames } from '../../config/ovenSprite';
@@ -65,20 +66,104 @@ import {
   PLAYER_SPRITE_KEY
 } from '../../config/playerSprite';
 
+interface LoadingRequest {
+  target: 'GameScene' | 'MarketScene' | 'StartScene';
+  sceneData: { characterId?: string; weaponId?: string } & Record<string, unknown>;
+}
+
+const MARKET_TEXTURE = 'newnan-market-square';
+
 export class BootScene extends Phaser.Scene {
+  private request!: LoadingRequest;
+  private charactersReady = false;
+  private woodlandReady = false;
+  private failed = false;
+  private progress?: HTMLElement;
+
   constructor() {
     super('BootScene');
   }
 
+  init(request: LoadingRequest): void {
+    this.request = request;
+    this.failed = false;
+    this.progress = undefined;
+  }
+
   preload(): void {
-    preloadSheldon(this);
-    if (import.meta.env.DEV) this.load.image(RON_REFERENCE_TEXTURE, new URL('../../../assets/sprites/ron/reference.png', import.meta.url).href);
+    const { target } = this.request;
+    if (!this.charactersReady) this.preloadCharacters();
+    if (target !== 'MarketScene' && !this.woodlandReady) this.preloadWoodland();
+    if (target === 'MarketScene' && !this.textures.exists(MARKET_TEXTURE)) {
+      this.load.image(MARKET_TEXTURE, marketSquareUrl);
+    }
+    if (import.meta.env.DEV && target === 'StartScene') {
+      this.load.image(RON_REFERENCE_TEXTURE, '/src/assets/sprites/ron/reference.png');
+      this.load.image(SHELDON_REFERENCE_TEXTURE, '/src/assets/sprites/sheldon/approved.png');
+    }
+    if (!this.load.list.size) return;
     const root = document.getElementById('ui-root')!;
-    root.innerHTML = '<div class="loading-screen"><span class="loading-leaf">❧</span><h1>Wilderness Gnomes</h1><p>Waking the woodland…</p><div class="loading-track"><span></span></div></div>';
-    const fill = root.querySelector<HTMLElement>('.loading-track span')!;
-    this.load.on('progress', (value: number) => { fill.style.transform = `scaleX(${value})`; });
-    this.load.on('loaderror', () => { root.querySelector('p')!.textContent = 'A woodland asset could not load. Please refresh to try again.'; });
-    this.load.image('storybook-title', ART.title);
+    root.innerHTML = `<div class="loading-screen"><span class="loading-leaf">❧</span><h1>Wilderness Gnomes</h1><p role="status">${target === 'MarketScene' ? 'Getting Market Day ready…' : 'Waking the woodland…'}</p><div class="loading-track" role="progressbar" aria-label="Loading artwork" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div></div>`;
+    this.progress = root.querySelector<HTMLElement>('.loading-track')!;
+    this.load.on('progress', this.updateProgress, this);
+    this.load.on('loaderror', this.markFailed, this);
+  }
+
+  create(): void {
+    this.load.off('progress', this.updateProgress, this);
+    this.load.off('loaderror', this.markFailed, this);
+    if (this.failed) {
+      this.showRetry();
+      return;
+    }
+    if (!this.charactersReady) {
+      this.createCharacterAnimations();
+      this.charactersReady = true;
+    }
+    const { target, sceneData } = this.request;
+    if (target !== 'MarketScene' && !this.woodlandReady) {
+      this.createWoodlandAnimations();
+      this.woodlandReady = true;
+    }
+    this.scene.start(target, sceneData);
+  }
+
+  private updateProgress(value: number): void {
+    this.progress?.setAttribute('aria-valuenow', String(Math.round(value * 100)));
+    this.progress?.querySelector('span')?.style.setProperty('transform', `scaleX(${value})`);
+  }
+
+  private markFailed(): void {
+    this.failed = true;
+  }
+
+  private showRetry(): void {
+    const root = document.getElementById('ui-root')!;
+    root.innerHTML = '<div class="loading-screen"><span class="loading-leaf">❧</span><h1>Wilderness Gnomes</h1><p role="alert">Some artwork could not load.</p><div class="loading-actions"><button class="primary-button" type="button">Retry</button><button class="text-button" type="button">Return to title</button></div></div>';
+    const retry = root.querySelector<HTMLButtonElement>('.primary-button')!;
+    retry.addEventListener('click', () => this.scene.restart(this.request), { once: true });
+    root.querySelector('.text-button')!.addEventListener('click', () => {
+      const { characterId, weaponId } = this.request.sceneData;
+      this.scene.start('StartScene', { characterId, weaponId, skipReview: true });
+    }, { once: true });
+    retry.focus();
+  }
+
+  private preloadCharacters(): void {
+    preloadSheldon(this);
+    this.load.spritesheet(PLAYER_SPRITE_KEY, playerSpriteSheetUrl, {
+      frameWidth: PLAYER_FRAME_SIZE,
+      frameHeight: PLAYER_FRAME_SIZE
+    });
+    this.load.spritesheet(HAILEY_SPRITE_KEY, haileySpriteSheetUrl, {
+      frameWidth: HAILEY_FRAME_WIDTH,
+      frameHeight: HAILEY_FRAME_HEIGHT
+    });
+    this.load.image('hailey-idle-source', haileyIdleUrl);
+    this.load.spritesheet(RON_SPRITE_KEY, ronSpriteSheetUrl, { frameWidth: RON_FRAME_WIDTH, frameHeight: RON_FRAME_HEIGHT });
+  }
+
+  private preloadWoodland(): void {
     this.load.image('heartwood-crossbow', ART.crossbow);
     this.load.image('heartwood-crossbow-top', ART.crossbowTop);
     this.load.image(MIDNIGHT_SOURCE_KEY, MIDNIGHT_SOURCE_URL);
@@ -95,17 +180,6 @@ export class BootScene extends Phaser.Scene {
     this.load.image('storybook-props-source', ART.props);
     this.load.image('storybook-water-source', ART.water);
     this.load.image('storybook-bridge-source', ART.bridge);
-    this.load.spritesheet(PLAYER_SPRITE_KEY, playerSpriteSheetUrl, {
-      frameWidth: PLAYER_FRAME_SIZE,
-      frameHeight: PLAYER_FRAME_SIZE
-    });
-    this.load.spritesheet(HAILEY_SPRITE_KEY, haileySpriteSheetUrl, {
-      frameWidth: HAILEY_FRAME_WIDTH,
-      frameHeight: HAILEY_FRAME_HEIGHT,
-      spacing: 0,
-      margin: 0
-    });
-    this.load.image('hailey-idle-source', haileyIdleUrl);
     this.load.spritesheet(ENEMY_SPRITE_KEY, squirrelEnemySpriteSheetUrl, {
       frameWidth: ENEMY_FRAME_SIZE,
       frameHeight: ENEMY_FRAME_SIZE
@@ -123,20 +197,27 @@ export class BootScene extends Phaser.Scene {
       frameWidth: MYSTERY_FRAME_SIZE,
       frameHeight: MYSTERY_FRAME_SIZE
     });
-    this.load.spritesheet(RON_SPRITE_KEY, ronSpriteSheetUrl, { frameWidth: RON_FRAME_WIDTH, frameHeight: RON_FRAME_HEIGHT });
     this.load.spritesheet(TOBIAS_SPRITE_KEY, tobiasSheetUrl, { frameWidth: TOBIAS_FRAME_SIZE, frameHeight: TOBIAS_FRAME_SIZE });
   }
 
-  create(): void {
+  private createCharacterAnimations(): void {
     createSheldonAnimations(this);
     createRonAnimations(this);
+    this.textures.get(RON_SPRITE_KEY).setFilter(Phaser.Textures.FilterMode.LINEAR);
+    this.textures.get(HAILEY_SPRITE_KEY).setFilter(Phaser.Textures.FilterMode.NEAREST);
+    // Linear filtering keeps the wizard's downscaled sprite smooth.
+    this.textures.get(PLAYER_SPRITE_KEY).setFilter(Phaser.Textures.FilterMode.LINEAR);
+    applyPlayerSpriteAdjustments(this);
+    this.createPlayerAnimations();
+    this.createHaileyAnimations();
+  }
+
+  private createWoodlandAnimations(): void {
     createTobiasAnimations(this);
     createStorybookTextures(this);
     this.createGreySquirrelTexture();
-    [HAILEY_SPRITE_KEY, ENEMY_SPRITE_KEY, GREY_ENEMY_SPRITE_KEY, DOE_SPRITE_KEY, FAWN_SPRITE_KEY, BUCK_SPRITE_KEY, ARMADILLO_SPRITE_KEY, ARMADILLO_ROLL_KEY, MYSTERY_SPRITE_KEY, MYSTERY_POUNCE_SPRITE_KEY].forEach(key => this.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST));
-    // The wizard sheet is authored at 192px and drawn at ~40%; linear filtering keeps the downscale smooth.
-    this.textures.get(PLAYER_SPRITE_KEY).setFilter(Phaser.Textures.FilterMode.LINEAR);
-    for (const key of [RON_SPRITE_KEY, TOBIAS_SPRITE_KEY]) this.textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
+    [ENEMY_SPRITE_KEY, GREY_ENEMY_SPRITE_KEY, DOE_SPRITE_KEY, FAWN_SPRITE_KEY, BUCK_SPRITE_KEY, ARMADILLO_SPRITE_KEY, ARMADILLO_ROLL_KEY, MYSTERY_SPRITE_KEY, MYSTERY_POUNCE_SPRITE_KEY].forEach(key => this.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST));
+    this.textures.get(TOBIAS_SPRITE_KEY).setFilter(Phaser.Textures.FilterMode.LINEAR);
     this.textures.get('heartwood-crossbow').setFilter(Phaser.Textures.FilterMode.LINEAR);
     this.textures.get('heartwood-crossbow-top').setFilter(Phaser.Textures.FilterMode.LINEAR);
     // The buzzards are pixel art now: keep their pixels crisp.
@@ -145,10 +226,7 @@ export class BootScene extends Phaser.Scene {
     for (const key of ['boomerang-blade', 'lantern-orb']) {
       if (this.textures.exists(key)) this.textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
     }
-    applyPlayerSpriteAdjustments(this);
     alignMysteryFrames(this);
-    this.createPlayerAnimations();
-    this.createHaileyAnimations();
     this.createEnemyAnimations();
     this.createMysteryAnimations();
     createMidnightAnimations(this);
@@ -156,7 +234,6 @@ export class BootScene extends Phaser.Scene {
     createOvenFrames(this);
     this.textures.get(STAG_TEXTURE).setFilter(Phaser.Textures.FilterMode.LINEAR);
     createStagAnimations(this);
-    this.scene.start('StartScene');
   }
 
   private createPlayerAnimations(): void {

@@ -19,7 +19,9 @@ export interface DesktopBridge {
   version: string;
   commit: string;
   loadSaves(): Record<string, string>;
-  storeSaves(entries: Record<string, string>): Promise<boolean>;
+  loadPreviousSaves?(): Record<string, string>;
+  storeSaves(entries: Record<string, string>, preservePrevious?: boolean): Promise<boolean>;
+  storeSavesSync?(entries: Record<string, string>, preservePrevious?: boolean): boolean;
   checkForBundle(): Promise<void>;
   downloadBundle(): Promise<void>;
   applyBundle(): Promise<void>;

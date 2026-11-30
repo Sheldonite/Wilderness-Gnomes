@@ -39,26 +39,32 @@ export class ProjectileFlight {
       this.damage *= this.retention;
       return continueDirection ? normalize(continueDirection.x, continueDirection.y) : { x: 1, y: 0 };
     }
-    if (this.extraTargetsRemaining > 0) {
-      const closest = this.nearest(position, enemies, this.chain?.range ?? ABILITIES.ricochet.range);
-      if (closest) {
-        this.extraTargetsRemaining--;
-        this.damage *= this.retention;
-        return normalize(closest.position.x - position.x, closest.position.y - position.y);
-      }
-    }
+    const closest = this.ricochet(position, enemies);
+    if (closest) return normalize(closest.position.x - position.x, closest.position.y - position.y);
     // Crossbow keeps its innate pierce after bouncing, or when no bounce target is nearby.
     if (this.piercesRemaining > 0 && continueDirection) {
       this.piercesRemaining--;
       this.damage *= this.chain ? 1 : this.pierceRetention;
       return normalize(continueDirection.x, continueDirection.y);
     }
-    return this.finish(position, enemies, continueDirection);
+    this.split(position, enemies, continueDirection);
+    return undefined;
   }
 
-  private finish(position: Vector2Like, enemies: CombatTarget[], continueDirection?: Vector2Like): undefined {
+  /** Returning weapons can spend a bounce while keeping their own movement and hit rules. */
+  ricochet(position: Vector2Like, enemies: CombatTarget[]): CombatTarget | undefined {
+    if (this.extraTargetsRemaining <= 0 || this.mode !== 'bounce') return undefined;
+    const closest = this.nearest(position, enemies, this.chain?.range ?? ABILITIES.ricochet.range);
+    if (closest) {
+      this.extraTargetsRemaining--;
+      this.damage *= this.retention;
+    }
+    return closest;
+  }
+
+  split(position: Vector2Like, enemies: CombatTarget[], continueDirection?: Vector2Like): void {
     const chain = this.chain;
-    if (!chain || this.pendingSplit) return undefined;
+    if (!chain || this.pendingSplit) return;
     const directions: Vector2Like[] = [];
     const taken = new Set(this.hitEnemyIds);
     for (let i = 0; i < chain.splitCount; i++) {
@@ -74,7 +80,6 @@ export class ProjectileFlight {
       directions.push({ x: Math.cos(a), y: Math.sin(a) });
     }
     this.pendingSplit = { directions, damage: this.damage * chain.splitDamage, bounces: chain.splitBounces };
-    return undefined;
   }
 
   private nearest(position: Vector2Like, enemies: CombatTarget[], range: number, exclude: Set<number> = this.hitEnemyIds): CombatTarget | undefined {

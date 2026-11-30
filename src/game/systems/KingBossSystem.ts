@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { KING, KING_LOOK } from '../config/kingBoss';
+import { reducedMotion } from '../config/presentation';
 import { scaledBossHealth } from '../core/BossSchedule';
 import { KingEncounter, type GroundRipple, type KingHit, type KingRollLane } from '../core/KingEncounter';
 import type { GameManager } from '../core/GameManager';
@@ -88,7 +89,7 @@ export class KingBossSystem {
     }
     if (this.encounter.impact) {
       this.scene.events.emit('presentation:level', this.encounter.impact);
-      this.scene.cameras.main.shake(140, .004);
+      if (!reducedMotion()) this.scene.cameras.main.shake(140, .004);
       this.scene.events.emit('audio:play', 'boss-impact');
     }
     if (phase !== this.lastPhase) {

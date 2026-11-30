@@ -2,8 +2,7 @@ import Phaser from 'phaser';
 import { mountDesktopUpdates } from '../../../desktop/updates';
 import { PLAYER_CHARACTERS, type PlayerCharacterId } from '../../config/playerCharacters';
 import { COMPANION_NAMES } from '../../config/companions';
-import { COSMETIC_SLOTS, getMarketItem } from '../../config/marketItems';
-import { ART } from '../../config/presentation';
+import { COSMETIC_SLOTS, getMarketItem, type MarketVendorId } from '../../config/marketItems';
 import { WEAPONS, type WeaponDefinition } from '../../config/weapons';
 import { icon } from '../../ui/icons';
 import { showSpriteReview } from '../../ui/SpriteReview';
@@ -12,8 +11,16 @@ import { marketProgress, type AnyWeaponId } from '../../core/MarketProgress';
 import { audioSystem } from '../../systems/AudioSystem';
 import { showRonReview } from '../../ui/RonReview';
 import { showSheldonReview } from '../../ui/SheldonReview';
+import nickPortrait from '../../../assets/ui/portrait-nick.png';
+import haileyPortrait from '../../../assets/ui/portrait-hailey.png';
+import sheldonPortrait from '../../../assets/ui/portrait-sheldon.png';
+import ronPortrait from '../../../assets/ui/portrait-ron.png';
+import titleArt from '../../../assets/storybook/woodland-title.webp';
 
 const CHARACTER_ORDER: readonly PlayerCharacterId[] = ['wizard', 'hailey', 'sheldon', 'ron'];
+const PORTRAITS: Record<PlayerCharacterId, string> = {
+  wizard: nickPortrait, hailey: haileyPortrait, sheldon: sheldonPortrait, ron: ronPortrait
+};
 
 const FALLBACK_WEAPONS: Record<AnyWeaponId, { name: string; icon: string }> = {
   spell: { name: 'Spell Charm', icon: 'spell' },
@@ -55,16 +62,27 @@ export class StartScene extends Phaser.Scene {
 
   constructor() { super('StartScene'); }
 
-  create(data: { skipReview?: boolean; characterId?: PlayerCharacterId; weaponId?: AnyWeaponId } = {}): void {
-    if (import.meta.env.DEV && !data.skipReview && new URLSearchParams(location.search).get('review') === 'ron-sprites') { showRonReview(this); return; }
-    if (import.meta.env.DEV && !data.skipReview && new URLSearchParams(location.search).get('review') === 'sheldon') { showSheldonReview(this); return; }
-    if (import.meta.env.DEV && !data.skipReview && new URLSearchParams(location.search).get('review') === 'market') {
-      this.scene.start('MarketScene', { characterId: this.selectedCharacterId, weaponId: this.selectedWeaponId, review: true }); return;
-    }
-    if (import.meta.env.DEV && !data.skipReview && new URLSearchParams(location.search).get('review') === 'midnight-sprites') { showMidnightReview(this); return; }
-    this.reviewActive = import.meta.env.DEV && !data.skipReview && new URLSearchParams(location.search).has('review');
-    if (import.meta.env.DEV && !data.skipReview && new URLSearchParams(location.search).get('review') === 'sprites') { showSpriteReview(this); return; }
+  create(data: { skipReview?: boolean; characterId?: PlayerCharacterId; weaponId?: AnyWeaponId; artReady?: boolean } = {}): void {
     this.starting = false;
+    this.reviewActive = false;
+    if (import.meta.env.DEV && !data.skipReview) {
+      const review = new URLSearchParams(location.search).get('review');
+      const spriteReviews: ReadonlyMap<string, (scene: Phaser.Scene) => void> = new Map([
+        ['ron-sprites', showRonReview], ['sheldon', showSheldonReview],
+        ['midnight-sprites', showMidnightReview], ['sprites', showSpriteReview]
+      ]);
+      const showReview = review === null ? undefined : spriteReviews.get(review);
+      if (showReview) {
+        if (data.artReady) showReview(this);
+        else this.scene.start('BootScene', { target: 'StartScene', sceneData: { ...data, artReady: true } });
+        return;
+      }
+      if (review === 'market') {
+        this.startMarket(undefined, true);
+        return;
+      }
+      this.reviewActive = review !== null;
+    }
     marketProgress.refresh();
     if (data.characterId && marketProgress.characterUnlocked(data.characterId)) this.selectedCharacterId = data.characterId;
     if (!marketProgress.characterUnlocked(this.selectedCharacterId)) this.selectedCharacterId = 'wizard';
@@ -87,7 +105,7 @@ export class StartScene extends Phaser.Scene {
     document.getElementById('game-root')?.classList.remove('in-run');
     this.root = document.getElementById('ui-root')!;
     this.root.innerHTML = `
-      <main class="title-screen" style="--title-art: url('${ART.title}')">
+      <main class="title-screen" style="--title-art: url('${titleArt}')">
         <header class="title-masthead">
           <div class="title-brand-group">
             <span class="brand-mark">${icon('leaf')} <span>WILDERNESS GNOMES</span></span>
@@ -135,22 +153,10 @@ export class StartScene extends Phaser.Scene {
     this.refreshSoundToggle();
     this.root.querySelector('.title-sound-toggle')!.addEventListener('click', () => this.toggleSoundMute());
     this.root.querySelectorAll<HTMLButtonElement>('[data-character]').forEach(button => button.addEventListener('click', () => this.selectCharacter(button.dataset.character as PlayerCharacterId, true)));
-    this.root.querySelector('.title-weapons-link')!.addEventListener('click', () => {
-      if (this.starting) return; this.starting = true;
-      audioSystem.play('ui-click');
-      this.scene.start('MarketScene', { characterId: this.selectedCharacterId, weaponId: this.selectedWeaponId, vendorId: 'forge' });
-    });
-    this.root.querySelector('.title-cosmetics-badge')!.addEventListener('click', () => {
-      if (this.starting) return; this.starting = true;
-      audioSystem.play('ui-click');
-      this.scene.start('MarketScene', { characterId: this.selectedCharacterId, weaponId: this.selectedWeaponId, vendorId: 'outfitter' });
-    });
+    this.root.querySelector('.title-weapons-link')!.addEventListener('click', () => this.startMarket('forge'));
+    this.root.querySelector('.title-cosmetics-badge')!.addEventListener('click', () => this.startMarket('outfitter'));
     this.root.querySelector('.begin-button')!.addEventListener('click', () => this.startGame());
-    this.root.querySelector('.title-market-link')!.addEventListener('click', () => {
-      if (this.starting) return; this.starting = true;
-      audioSystem.play('ui-click');
-      this.scene.start('MarketScene', { characterId: this.selectedCharacterId, weaponId: this.selectedWeaponId });
-    });
+    this.root.querySelector('.title-market-link')!.addEventListener('click', () => this.startMarket());
     window.addEventListener('keydown', this.keyboardHandler);
     const unmountUpdates = mountDesktopUpdates(this.root.querySelector('.title-screen')!);
     this.selectCharacter(this.selectedCharacterId);
@@ -159,7 +165,7 @@ export class StartScene extends Phaser.Scene {
       unmountUpdates();
       this.root!.innerHTML = '';
     });
-    if (import.meta.env.DEV && !data.skipReview && new URLSearchParams(location.search).has('review')) this.startGame();
+    if (this.reviewActive) this.startGame();
   }
 
   private toggleSoundMute(): void {
@@ -185,7 +191,7 @@ export class StartScene extends Phaser.Scene {
     const character = PLAYER_CHARACTERS[id];
     // Each card names the companion, because choosing a wanderer now chooses a companion too.
     const description = `${character.blurb} With ${COMPANION_NAMES[character.companionId]}.`;
-    const portrait = this.textures.getBase64(character.textureKey, 0);
+    const portrait = PORTRAITS[id];
     return `<button class="wanderer-card" type="button" data-character="${id}" aria-pressed="false">
       <span class="choice-key">${key}</span><span class="selection-tick" aria-hidden="true">✓</span>
       <span class="wanderer-portrait"><img src="${portrait}" alt="" class="portrait-${id}"></span>
@@ -213,6 +219,16 @@ export class StartScene extends Phaser.Scene {
     });
   }
 
+  private startMarket(vendorId?: MarketVendorId, review = false): void {
+    if (this.starting) return;
+    this.starting = true;
+    audioSystem.play('ui-click');
+    this.scene.start('BootScene', {
+      target: 'MarketScene',
+      sceneData: { characterId: this.selectedCharacterId, weaponId: this.selectedWeaponId, vendorId, review }
+    });
+  }
+
   private startGame(): void {
     if (this.starting) return;
     audioSystem.play('ui-click');
@@ -226,10 +242,11 @@ export class StartScene extends Phaser.Scene {
     const reviewCharacter = review?.get('character');
     const reviewWeapon = review?.get('weapon');
     const validWeapons: readonly AnyWeaponId[] = ['spell', 'crossbow', 'boomerang', 'lantern'];
-    this.scene.start('GameScene', {
+    const sceneData = {
       characterId: review?.get('review') === 'ron' ? 'ron' : ['sheldon', 'hailey', 'ron'].includes(reviewCharacter ?? '') ? reviewCharacter! : this.selectedCharacterId,
       weaponId: validWeapons.includes(reviewWeapon as AnyWeaponId) ? (reviewWeapon as AnyWeaponId) : this.selectedWeaponId,
       skipReview: !this.reviewActive
-    });
+    };
+    this.scene.start('BootScene', { target: 'GameScene', sceneData });
   }
 }

@@ -140,20 +140,24 @@ export class EnemySpawner {
     enemies: readonly EnemyController[] = []
   ): EnemyController | undefined {
     const margin = Math.max(BALANCE.enemy.radius, BALANCE.deer.buck.radius, BALANCE.armadillo.radius);
+    const view = cameraViewBounds(playerPosition, camera);
+    const padding = BALANCE.spawner.spawnOutsideViewPadding;
     if (this.navigation?.unbounded) {
       const { spawnMinDistance, spawnMaxDistance } = BALANCE.spawner;
       const angle = Math.random() * Math.PI * 2;
       const range = spawnMinDistance + Math.random() * (spawnMaxDistance - spawnMinDistance);
       for (const offset of openingFlankOffsets) {
         const direction = angle + offset;
-        const spot = { x: playerPosition.x + Math.cos(direction) * range, y: playerPosition.y + Math.sin(direction) * range };
+        const dx = Math.cos(direction), dy = Math.sin(direction);
+        const exitX = dx === 0 ? Infinity : ((dx > 0 ? view.right + padding : view.left - padding) - playerPosition.x) / dx;
+        const exitY = dy === 0 ? Infinity : ((dy > 0 ? view.bottom + padding : view.top - padding) - playerPosition.y) / dy;
+        const spawnRange = Math.max(range, Math.min(exitX, exitY));
+        const spot = { x: playerPosition.x + dx * spawnRange, y: playerPosition.y + dy * spawnRange };
         if (enemies.some(enemy => !enemy.isDead && distanceSq(enemy.position, spot) < (enemy.radius + margin) ** 2)) continue;
         return new EnemyController(this.scene, spot.x, spot.y, difficultyMinutes, this.navigation, undefined, variant, playerLevel);
       }
       return undefined;
     }
-    const view = cameraViewBounds(playerPosition, camera);
-    const padding = BALANCE.spawner.spawnOutsideViewPadding;
     const firstSide = Phaser.Math.Between(0, 3);
     // Try every side before retrying samples. Arena edges and navigation corrections
     // can move an otherwise off-screen candidate back into the camera.

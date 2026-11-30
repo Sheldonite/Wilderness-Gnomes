@@ -207,11 +207,13 @@ export class UIManager {
           <div class="status-pill waking-pill" hidden></div>
           <div class="status-pill combo-pill" hidden></div>
         </div>
-        <div class="run-stats"><span class="time-stat" aria-label="Time in the woods">${icon('clock')}<b>0:00</b></span><span class="kill-stat" aria-label="Foes defeated">${icon('leaf')}<b>0</b></span></div>
-        <div class="hud-controls">
-          <button class="hud-icon-button aim-button" type="button" aria-pressed="${this.manualAim}"></button>
-          <button class="hud-icon-button mute-button" type="button" aria-pressed="${this.muted}"></button>
-          <button class="pause-button" type="button" aria-label="Pause game" title="Pause (Esc)">${icon('pause')}<span class="visually-hidden">Pause</span></button>
+        <div class="hud-top-right">
+          <div class="hud-controls">
+            <button class="hud-icon-button aim-button" type="button" aria-pressed="${this.manualAim}"></button>
+            <button class="hud-icon-button mute-button" type="button" aria-pressed="${this.muted}"></button>
+            <button class="pause-button" type="button" aria-label="Pause game" title="Pause (Esc)">${icon('pause')}<span class="visually-hidden">Pause</span></button>
+          </div>
+          <div class="run-stats"><span class="time-stat" aria-label="Time in the woods">${icon('clock')}<b>0:00</b></span><span class="kill-stat" aria-label="Foes defeated">${icon('leaf')}<b>0</b></span></div>
         </div>
         <div class="xp-hud"><div class="xp-track" role="progressbar" aria-label="Experience" aria-valuemin="0"><div class="xp-fill"></div></div><span class="xp-value"></span></div>
         <div class="upgrade-receipt" role="status" hidden></div>

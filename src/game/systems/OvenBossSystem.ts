@@ -157,12 +157,12 @@ export class OvenBossSystem {
     for (const p of this.encounter.impacts) this.scene.events.emit('presentation:defeat', p);
     if (this.encounter.slamLanded) {
       this.scene.events.emit('presentation:level', this.encounter.slamLanded);
-      this.scene.cameras.main.shake(220, 0.0055);
+      if (!reducedMotion()) this.scene.cameras.main.shake(220, 0.0055);
     }
     if (this.encounter.impacts.length > 0 || this.encounter.coneFired || this.encounter.slamLanded) {
       this.scene.events.emit('audio:play', 'boss-impact');
     }
-    if (this.encounter.coneFired) this.scene.cameras.main.shake(160, 0.003);
+    if (this.encounter.coneFired && !reducedMotion()) this.scene.cameras.main.shake(160, 0.003);
     if (phase !== this.lastPhase) {
       this.lastPhase = phase;
       if (phase === 'windup') this.scene.events.emit('audio:play', 'boss-warn');

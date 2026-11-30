@@ -107,6 +107,7 @@ export class WeaponSystem {
             playerAnchor: arm.behavior === 'boomerang' ? this.playerAnchor : undefined,
             splashRadius: arm.splashRadius,
             splashDamageRatio: arm.splashDamageRatio,
+            sweepOrigin: muzzle ? { ...playerPosition } : undefined,
             source: 'weapon'
           }
         )

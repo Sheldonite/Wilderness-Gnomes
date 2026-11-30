@@ -10,27 +10,51 @@ const DEV_URL = process.env.WILDERNESS_DEV_URL;
 const PAGES_URL = process.env.WILDERNESS_BUNDLE_URL || 'https://sheldonite.github.io/Wilderness-Gnomes/';
 const BUILT_IN_DIST = path.join(__dirname, '..', 'dist');
 
+function writeAtomically(file, contents) {
+  const temp = file + '.' + process.pid + '.tmp';
+  try {
+    fs.writeFileSync(temp, contents);
+    fs.renameSync(temp, file);
+  } finally {
+    try { fs.rmSync(temp, { force: true }); } catch { /* best-effort cleanup */ }
+  }
+}
+
 // ---- saves -------------------------------------------------------------------------------
 const savesDir = () => path.join(app.getPath('userData'), 'saves');
 const savePath = () => path.join(savesDir(), 'progress.json');
 const backupPath = () => path.join(savesDir(), 'progress.previous.json');
 
-function readSaves() {
-  for (const file of [savePath(), backupPath()]) {
-    try {
-      const data = JSON.parse(fs.readFileSync(file, 'utf8'));
-      if (data && typeof data.entries === 'object') return data.entries;
-    } catch { /* missing or unreadable: try the previous copy */ }
-  }
-  return {};
+function validSaveEntries(entries) {
+  return Boolean(entries && typeof entries === 'object' && !Array.isArray(entries)
+    && Object.entries(entries).every(([key, value]) => key.startsWith('wilderness-gnomes') && typeof value === 'string'));
 }
 
-function writeSaves(entries) {
-  fs.mkdirSync(savesDir(), { recursive: true });
-  const target = savePath(), temp = target + '.tmp';
-  if (fs.existsSync(target)) fs.copyFileSync(target, backupPath());
-  fs.writeFileSync(temp, JSON.stringify({ savedAt: new Date().toISOString(), version: app.getVersion(), entries }, null, 2));
-  fs.renameSync(temp, target);
+function readSaveFile(file) {
+  try {
+    const contents = fs.readFileSync(file, 'utf8');
+    const data = JSON.parse(contents);
+    if (validSaveEntries(data?.entries)) return { contents, entries: data.entries };
+  } catch { /* a missing or unreadable copy can be skipped */ }
+  return null;
+}
+
+function readSaves() {
+  return (readSaveFile(savePath()) ?? readSaveFile(backupPath()))?.entries ?? {};
+}
+
+function writeSaves(entries, preservePrevious) {
+  if (!validSaveEntries(entries)) return false;
+  try {
+    const target = savePath();
+    const prior = readSaveFile(target);
+    if (prior && Object.keys(prior.entries).length === Object.keys(entries).length
+      && Object.entries(entries).every(([key, value]) => prior.entries[key] === value)) return true;
+    fs.mkdirSync(savesDir(), { recursive: true });
+    if (prior && preservePrevious !== true) writeAtomically(backupPath(), prior.contents);
+    writeAtomically(target, JSON.stringify({ savedAt: new Date().toISOString(), version: app.getVersion(), entries }, null, 2));
+    return true;
+  } catch { return false; }
 }
 
 // ---- game bundles ------------------------------------------------------------------------
@@ -38,64 +62,122 @@ function writeSaves(entries) {
 // userData/bundles/<commit>/ and the folder named in bundles/current.json is what loads.
 const bundlesDir = () => path.join(app.getPath('userData'), 'bundles');
 const currentPointer = () => path.join(bundlesDir(), 'current.json');
+const validCommit = commit => typeof commit === 'string' && /^[\w-]{1,80}$/.test(commit);
+const bundleDir = commit => path.join(bundlesDir(), commit);
+let displayedBundleDir;
 
 function readManifest(dir) {
   try { return JSON.parse(fs.readFileSync(path.join(dir, 'bundle-manifest.json'), 'utf8')); } catch { return null; }
 }
 
-function activeBundleDir() {
+function readBundlePointer() {
   try {
-    const { commit } = JSON.parse(fs.readFileSync(currentPointer(), 'utf8'));
-    const dir = path.join(bundlesDir(), commit);
-    if (fs.existsSync(path.join(dir, 'index.html'))) return dir;
+    const { commit, previousCommit } = JSON.parse(fs.readFileSync(currentPointer(), 'utf8'));
+    return [commit, previousCommit].filter(validCommit);
   } catch { /* no downloaded bundle yet */ }
-  return BUILT_IN_DIST;
+  return [];
 }
 
-function activeCommit() {
-  const manifest = readManifest(activeBundleDir());
-  return manifest ? manifest.commit : 'unknown';
+function startupBundleDirs() {
+  const downloaded = readBundlePointer().map(bundleDir).filter(dir => fs.existsSync(path.join(dir, 'index.html')));
+  return [...new Set([...downloaded, BUILT_IN_DIST])];
+}
+
+function displayedCommit() {
+  return readManifest(displayedBundleDir ?? startupBundleDirs()[0])?.commit ?? 'unknown';
+}
+
+function validBundleFile(file) {
+  return file && typeof file.path === 'string' && !/[\\:]/.test(file.path)
+    && file.path.split('/').every(piece => piece && !/[ .]$/.test(piece))
+    && Number.isSafeInteger(file.size) && file.size >= 0
+    && typeof file.sha256 === 'string' && /^[a-f0-9]{64}$/.test(file.sha256);
 }
 
 async function fetchRemoteManifest() {
   const response = await fetch(PAGES_URL + 'bundle-manifest.json?t=' + Date.now(), { cache: 'no-store' });
   if (!response.ok) throw new Error('GitHub Pages answered ' + response.status);
   const manifest = await response.json();
-  if (!manifest || typeof manifest.commit !== 'string' || !Array.isArray(manifest.files)) throw new Error('Unexpected manifest');
+  if (!manifest || !validCommit(manifest.commit) || !Array.isArray(manifest.files)
+    || !manifest.files.every(validBundleFile) || !manifest.files.some(file => file.path === 'index.html')) {
+    throw new Error('Unexpected manifest');
+  }
+  const paths = new Set(manifest.files.map(file => file.path.toLowerCase()));
+  if (paths.size !== manifest.files.length || paths.has('bundle-manifest.json')) throw new Error('Unexpected manifest');
   return manifest;
 }
 
+function matchesBundleFile(data, file) {
+  return data.length === file.size && crypto.createHash('sha256').update(data).digest('hex') === file.sha256;
+}
+
+function readBundleFile(dir, file) {
+  try {
+    const data = fs.readFileSync(path.join(dir, file.path));
+    if (matchesBundleFile(data, file)) return data;
+  } catch { /* fetch an intact copy if the cached file is unreadable */ }
+  return null;
+}
+
 async function downloadBundle(manifest, report) {
-  const target = path.join(bundlesDir(), manifest.commit), temp = target + '.tmp';
-  fs.rmSync(temp, { recursive: true, force: true });
-  fs.mkdirSync(temp, { recursive: true });
-  const total = manifest.files.reduce((n, f) => n + f.size, 0);
-  let done = 0;
-  const local = readManifest(activeBundleDir());
-  const reusable = new Map((local ? local.files : []).map(f => [f.path, f.sha256]));
-  for (const file of manifest.files) {
-    if (file.path.includes('..') || path.isAbsolute(file.path)) throw new Error('Unsafe path in manifest');
-    const destination = path.join(temp, file.path);
-    fs.mkdirSync(path.dirname(destination), { recursive: true });
-    let data;
-    if (reusable.get(file.path) === file.sha256) data = fs.readFileSync(path.join(activeBundleDir(), file.path));
-    else {
-      const response = await fetch(PAGES_URL + file.path.split('/').map(encodeURIComponent).join('/') + '?v=' + file.sha256.slice(0, 8), { cache: 'no-store' });
-      if (!response.ok) throw new Error(file.path + ': ' + response.status);
-      data = Buffer.from(await response.arrayBuffer());
+  fs.mkdirSync(bundlesDir(), { recursive: true });
+  const target = bundleDir(manifest.commit);
+  const temp = fs.mkdtempSync(target + '.tmp-');
+  try {
+    const total = manifest.files.reduce((n, f) => n + f.size, 0);
+    let done = 0;
+    const source = displayedBundleDir ?? startupBundleDirs()[0];
+    const local = readManifest(source);
+    const reusable = new Map((Array.isArray(local?.files) ? local.files : []).map(f => [f.path, f.sha256]));
+    for (const file of manifest.files) {
+      const destination = path.join(temp, file.path);
+      fs.mkdirSync(path.dirname(destination), { recursive: true });
+      let data = reusable.get(file.path) === file.sha256 ? readBundleFile(source, file) : null;
+      if (!data) {
+        const url = PAGES_URL + file.path.split('/').map(encodeURIComponent).join('/') + '?v=' + file.sha256.slice(0, 8);
+        const response = await fetch(url, { cache: 'no-store' });
+        if (!response.ok) throw new Error(file.path + ': ' + response.status);
+        data = Buffer.from(await response.arrayBuffer());
+        if (!matchesBundleFile(data, file)) throw new Error(file.path + ' failed its checksum');
+      }
+      fs.writeFileSync(destination, data);
+      done += file.size;
+      report(total === 0 ? 100 : Math.round(done / total * 100));
     }
-    if (crypto.createHash('sha256').update(data).digest('hex') !== file.sha256) throw new Error(file.path + ' failed its checksum');
-    fs.writeFileSync(destination, data);
-    done += file.size; report(Math.round(done / total * 100));
+    fs.writeFileSync(path.join(temp, 'bundle-manifest.json'), JSON.stringify(manifest, null, 1));
+    fs.rmSync(target, { recursive: true, force: true });
+    fs.renameSync(temp, target);
+  } finally {
+    try { fs.rmSync(temp, { recursive: true, force: true }); } catch { /* best-effort cleanup */ }
   }
-  fs.writeFileSync(path.join(temp, 'bundle-manifest.json'), JSON.stringify(manifest, null, 1));
-  fs.rmSync(target, { recursive: true, force: true });
-  fs.renameSync(temp, target);
-  fs.writeFileSync(currentPointer(), JSON.stringify({ commit: manifest.commit, installedAt: new Date().toISOString() }));
-  // Keep only the newest bundle besides the one just installed.
-  for (const entry of fs.readdirSync(bundlesDir(), { withFileTypes: true })) {
-    if (entry.isDirectory() && entry.name !== manifest.commit) fs.rmSync(path.join(bundlesDir(), entry.name), { recursive: true, force: true });
+}
+
+function pruneBundles(commit, previousCommit) {
+  try {
+    for (const entry of fs.readdirSync(bundlesDir(), { withFileTypes: true })) {
+      if (entry.isDirectory() && entry.name !== commit && entry.name !== previousCommit) {
+        fs.rmSync(bundleDir(entry.name), { recursive: true, force: true });
+      }
+    }
+  } catch { /* the game is already running from the newly applied bundle */ }
+}
+
+function stagedBundleMatches(manifest) {
+  const dir = bundleDir(manifest.commit);
+  if (readManifest(dir)?.commit !== manifest.commit) return false;
+  return manifest.files.every(file => readBundleFile(dir, file) !== null);
+}
+
+async function loadStartupGame(win) {
+  if (DEV_URL) return win.loadURL(DEV_URL);
+  let failure;
+  for (const dir of startupBundleDirs()) {
+    try {
+      await loadGame(win, dir);
+      return;
+    } catch (error) { failure = error; }
   }
+  throw failure;
 }
 
 // ---- window ------------------------------------------------------------------------------
@@ -107,34 +189,73 @@ function createWindow() {
   });
   win.once('ready-to-show', () => win.show());
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
-  loadGame(win);
+  void loadStartupGame(win).catch(error => console.error('Could not load Wilderness Gnomes:', error));
   return win;
 }
 
-function loadGame(win) {
-  if (DEV_URL) win.loadURL(DEV_URL); else win.loadFile(path.join(activeBundleDir(), 'index.html'));
+function loadGame(win, dir) {
+  displayedBundleDir = dir;
+  return win.loadFile(path.join(dir, 'index.html'));
 }
 
 function setupBundleUpdates(win) {
   const send = (status, detail = {}) => { if (!win.isDestroyed()) win.webContents.send('bundle:status', { status, ...detail }); };
+  const reportError = error => send('error', { message: String(error?.message ?? error) });
   let pending = null;
-  ipcMain.handle('bundle:check', async () => {
+  let ready = null;
+  let busy = false;
+  const runUpdate = operation => async () => {
+    if (busy) return;
+    busy = true;
+    try { await operation(); } catch (error) { reportError(error); }
+    finally { busy = false; }
+  };
+  ipcMain.handle('bundle:check', runUpdate(async () => {
+    if (DEV_URL) return reportError('Game updates are unavailable while connected to the development server.');
     send('checking');
-    try {
-      const remote = await fetchRemoteManifest();
-      if (remote.commit === activeCommit()) { pending = null; return send('none', { commit: remote.commit, builtAt: remote.builtAt }); }
+    if (ready) return send('ready', { commit: ready.commit });
+    pending = null;
+    const remote = await fetchRemoteManifest();
+    if (remote.commit === displayedCommit()) return send('none', { commit: remote.commit, builtAt: remote.builtAt });
+    if (stagedBundleMatches(remote)) {
+      ready = remote;
+      send('ready', { commit: remote.commit });
+    } else {
       pending = remote;
       send('available', { commit: remote.commit, builtAt: remote.builtAt, size: remote.files.reduce((n, f) => n + f.size, 0) });
-    } catch (error) { send('error', { message: String((error && error.message) || error) }); }
-  });
-  ipcMain.handle('bundle:download', async () => {
-    if (!pending) return send('error', { message: 'Check for updates first.' });
+    }
+  }));
+  ipcMain.handle('bundle:download', runUpdate(async () => {
+    if (!pending) return reportError('Check for updates first.');
+    send('downloading', { percent: 0 });
+    await downloadBundle(pending, percent => send('downloading', { percent }));
+    ready = pending;
+    pending = null;
+    send('ready', { commit: ready.commit });
+  }));
+  ipcMain.handle('bundle:apply', runUpdate(async () => {
+    if (!ready) return reportError('Download an update first.');
+    const { commit } = ready;
+    const previousDir = displayedBundleDir ?? startupBundleDirs()[0];
+    const previousCommit = previousDir === BUILT_IN_DIST ? undefined : path.basename(previousDir);
     try {
-      await downloadBundle(pending, percent => send('downloading', { percent }));
-      send('ready', { commit: pending.commit });
-    } catch (error) { send('error', { message: String((error && error.message) || error) }); }
-  });
-  ipcMain.handle('bundle:apply', () => loadGame(win));
+      await loadGame(win, bundleDir(commit));
+      writeAtomically(currentPointer(), JSON.stringify({ commit, previousCommit, installedAt: new Date().toISOString() }));
+    } catch (error) {
+      ready = null;
+      if (!win.isDestroyed()) {
+        try { await loadGame(win, previousDir); }
+        catch {
+          if (previousDir !== BUILT_IN_DIST && !win.isDestroyed()) {
+            await loadGame(win, BUILT_IN_DIST).catch(() => {});
+          }
+        }
+      }
+      throw error;
+    }
+    ready = null;
+    pruneBundles(commit, previousCommit);
+  }));
 }
 
 function setupShellUpdater(win) {
@@ -160,11 +281,12 @@ function setupShellUpdater(win) {
 }
 
 ipcMain.on('saves:load', event => { event.returnValue = readSaves(); });
-ipcMain.handle('saves:store', (_event, entries) => {
-  if (!entries || typeof entries !== 'object') return false;
-  try { writeSaves(entries); return true; } catch { return false; }
+ipcMain.on('saves:load-previous', event => { event.returnValue = readSaveFile(backupPath())?.entries ?? {}; });
+ipcMain.handle('saves:store', (_event, entries, preservePrevious) => writeSaves(entries, preservePrevious));
+ipcMain.on('saves:store-sync', (event, entries, preservePrevious) => {
+  event.returnValue = writeSaves(entries, preservePrevious);
 });
-ipcMain.on('app:info', event => { event.returnValue = { version: app.getVersion(), commit: activeCommit() }; });
+ipcMain.on('app:info', event => { event.returnValue = { version: app.getVersion(), commit: displayedCommit() }; });
 
 app.whenReady().then(() => {
   const win = createWindow();

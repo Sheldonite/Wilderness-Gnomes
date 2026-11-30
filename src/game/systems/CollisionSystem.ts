@@ -8,6 +8,20 @@ import { XPOrb } from '../entities/XPOrb';
 import { Acorn } from '../entities/Acorn';
 import { distanceSq } from '../utils/math';
 import type { DealDamage } from '../core/CombatResolver';
+import type { Vector2Like } from '../core/types';
+
+function segmentEntry(start: Vector2Like, end: Vector2Like, center: Vector2Like, radius: number): number | undefined {
+  const dx = end.x - start.x, dy = end.y - start.y;
+  const ox = start.x - center.x, oy = start.y - center.y;
+  const distance = ox * ox + oy * oy - radius * radius;
+  if (distance <= 0) return 0;
+  const lengthSq = dx * dx + dy * dy;
+  const projection = ox * dx + oy * dy;
+  const discriminant = projection * projection - lengthSq * distance;
+  if (lengthSq === 0 || discriminant < 0) return undefined;
+  const entry = (-projection - Math.sqrt(discriminant)) / lengthSq;
+  return entry >= 0 && entry <= 1 ? entry : undefined;
+}
 
 export class CollisionSystem {
   private readonly separation = new EnemySeparation();
@@ -78,7 +92,21 @@ export class CollisionSystem {
         continue;
       }
 
-      for (const enemy of enemies) {
+      const start = projectile.previousPosition;
+      const end = projectile.position;
+      // Crossbow quarrels start their first sweep behind the rendered muzzle, then sweep each travel step.
+      const targets = start ? enemies.flatMap(enemy => {
+        if (enemy.isDead || projectile.hitEnemyIds.has(enemy.id)) return [];
+        const time = segmentEntry(start, end, enemy.position, projectile.radius + enemy.radius);
+        return time === undefined ? [] : [{ enemy, time, impact: {
+          x: start.x + (end.x - start.x) * time,
+          y: start.y + (end.y - start.y) * time
+        } }];
+      }).sort((a, b) => a.time - b.time) : enemies;
+
+      for (const target of targets) {
+        const enemy = 'enemy' in target ? target.enemy : target;
+        const impact = 'impact' in target ? target.impact : undefined;
         if (enemy.isDead) {
           continue;
         }
@@ -88,14 +116,14 @@ export class CollisionSystem {
         }
 
         const minDistance = projectile.radius + enemy.radius;
-        if (distanceSq(projectile.position, enemy.position) > minDistance * minDistance) {
+        if (!impact && distanceSq(projectile.position, enemy.position) > minDistance * minDistance) {
           continue;
         }
 
         damage(enemy, projectile.damage * comboMultiplier, projectile.source);
-        projectile.markHit(enemy.id, enemies);
+        const redirected = projectile.markHit(enemy.id, enemies, impact);
         projectile.spawnSplits(projectiles);
-        if (projectile.isDead) break;
+        if (projectile.isDead || redirected) break;
       }
     }
   }

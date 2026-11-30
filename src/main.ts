@@ -30,5 +30,5 @@ new Phaser.Game({
     width: GAME_CONFIG.viewport.width,
     height: GAME_CONFIG.viewport.height
   },
-  scene: [BootScene, StartScene, GameScene, MarketScene]
+  scene: [StartScene, BootScene, GameScene, MarketScene]
 });
