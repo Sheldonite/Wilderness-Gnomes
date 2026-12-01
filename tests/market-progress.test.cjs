@@ -420,6 +420,21 @@ test('market purchases affect the next run only and pure bonuses defensively cap
   assert.equal(bonuses.extraHealth, 0);
 });
 
+test('equipping Briarblade reduces all incoming damage by 10 percent and stacks with Quilted Cloak', () => {
+  const profile = { ...emptyMarketProfile(), ranks: { 'unlock-sword': 1, 'quilted-cloak': 100 } };
+  for (const source of ['contact', 'direct', 'boss-contact', 'boss-direct']) {
+    const sword = new GameManager('sword');
+    const spell = new GameManager('spell');
+    const armoredSword = new GameManager('sword', profile);
+    sword.damagePlayer(20, source);
+    spell.damagePlayer(20, source);
+    armoredSword.damagePlayer(20, source);
+    assert.equal(sword.playerStats.health, 64, source);
+    assert.equal(spell.playerStats.health, 60, source);
+    assert.ok(Math.abs(armoredSword.playerStats.health - 71.2) < 1e-9, source);
+  }
+});
+
 test('purchased cloak reduces actual damage and tonic heals only while playing, capped at maximum', () => {
   const profile = { ...emptyMarketProfile(), ranks: { 'quilted-cloak': 75, 'springwater-flask': 50 } };
   const game = new GameManager('spell', profile);

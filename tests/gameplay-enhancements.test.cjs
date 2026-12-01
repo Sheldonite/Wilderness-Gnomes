@@ -292,6 +292,37 @@ test('sword cleaves nearby foes and its treasures extend the sweep and empower o
   assert.equal(front.hp, 1000 - damage * 3.75);
 });
 
+test('sword rolls for one HP per damaging hit, including a finishing hit, and caps healing', () => {
+  const { load, scene } = loadWithPhaserMocks();
+  const { WeaponSystem } = load('src/game/systems/WeaponSystem.ts');
+  const { playerStats: stats } = new GameManager('sword');
+  const player = { x: 0, y: 0 };
+  const front = { ...makeEnemy(1, 38, 0), get health() { return this.hp; } };
+  const side = { ...makeEnemy(2, 45, 16), get health() { return this.hp; } };
+  const distant = { ...makeEnemy(3, 150, 0), get health() { return this.hp; } };
+  const rolls = [0.32, 1 / 3, 0];
+  const weapon = new WeaponSystem(scene, () => rolls.shift());
+  const resolver = new CombatResolver(() => undefined);
+  const swing = (targets, dealDamage = resolver.damage) =>
+    weapon.update(stats.weaponCooldownMs, player, stats, targets, [], { x: 100, y: 0 }, undefined, dealDamage);
+
+  stats.health = 80;
+  swing([front, side, distant]);
+  assert.deepEqual([front.hits, side.hits, distant.hits], [1, 1, 0]);
+  assert.equal(stats.health, 81);
+  assert.deepEqual(rolls, [0]);
+  swing([front], () => {});
+  assert.equal(stats.health, 81);
+  assert.deepEqual(rolls, [0]);
+
+  stats.health = stats.maxHealth - 0.5;
+  front.hp = 1;
+  swing([front]);
+  assert.equal(front.isDead, true);
+  assert.equal(stats.health, stats.maxHealth);
+  assert.equal(rolls.length, 0);
+});
+
 test('boomerang arcs out, returns to moving playerAnchor, and strikes an enemy on both passes', () => {
   const { load, scene } = loadWithPhaserMocks();
   const { WeaponSystem } = load('src/game/systems/WeaponSystem.ts');

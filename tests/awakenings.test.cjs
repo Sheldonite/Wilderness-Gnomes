@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { GameManager } = require('../artifacts/ability-tests/game/core/GameManager.js');
 const { AbilitySimulation } = require('../artifacts/ability-tests/game/core/AbilitySimulation.js');
 const { ProjectileFlight } = require('../artifacts/ability-tests/game/core/ProjectileFlight.js');
-const { nextPounceTarget, pounceChainLimit, pounceCooldownScale } = require('../artifacts/ability-tests/game/core/PounceChain.js');
+const { nextPounceTarget, pounceTargetLimit, pounceCooldownScale } = require('../artifacts/ability-tests/game/core/PounceChain.js');
 const { UpgradeSystem } = require('../artifacts/ability-tests/game/systems/UpgradeSystem.js');
 const { ABILITY_IDS, ABILITIES, AWAKENING_NAMES, ASCENSION_NAMES, MAX_ABILITY_RANK, ASCENSION_PLAYER_LEVEL } = require('../artifacts/ability-tests/game/config/abilities.js');
 
@@ -206,18 +206,21 @@ test('Harvest Wind pulls every frame and stacks a capped, expiring bonus; Gale H
   assert.equal(sim.harvestBonus, 0, 'no bonus below the awakening');
 });
 
-test('Feral Frenzy chains pounces and hastens above half health; Bloodlust chains further and always hastens', () => {
-  assert.equal(pounceChainLimit(1), 1);
-  assert.equal(pounceChainLimit(5), ABILITIES.pounce.frenzy[0].maxChain);
-  assert.equal(pounceChainLimit(10), ABILITIES.pounce.frenzy[1].maxChain);
+test('Feral Frenzy and Bloodlust cap pounces at five targets and retain their cooldown bonuses', () => {
+  assert.equal(pounceTargetLimit(0), 1);
+  assert.equal(pounceTargetLimit(1), 2);
+  assert.equal(pounceTargetLimit(5), 5);
+  assert.equal(pounceTargetLimit(10), 5);
   assert.equal(pounceCooldownScale(5, 80, 100), ABILITIES.pounce.frenzy[0].cooldownScale);
   assert.equal(pounceCooldownScale(5, 40, 100), 1);
   assert.equal(pounceCooldownScale(10, 5, 100), ABILITIES.pounce.frenzy[1].cooldownScale, 'bloodlust ignores health');
   assert.equal(pounceCooldownScale(3, 100, 100), 1);
-  const pack = [enemy(100), enemy(180), enemy(260), enemy(340)];
-  const hit = new Set([pack[0].id]);
-  assert.equal(nextPounceTarget(1, hit, 1, pack[0].position, origin, 420, pack), undefined, 'double pounce stops after one chain');
-  assert.equal(nextPounceTarget(5, hit, 1, pack[0].position, origin, 420, pack), pack[1], 'frenzy keeps going');
-  assert.equal(nextPounceTarget(5, hit, ABILITIES.pounce.frenzy[0].maxChain, pack[0].position, origin, 420, pack), undefined, 'but has a limit');
+  const pack = [100, 135, 170, 205, 240, 275].map(x => enemy(x));
+  const hit = count => new Set(pack.slice(0, count).map(target => target.id));
+  assert.equal(nextPounceTarget(1, hit(2), pack[1].position, origin, 420, pack), undefined);
+  for (const rank of [5, 10]) {
+    assert.equal(nextPounceTarget(rank, hit(4), pack[3].position, origin, 420, pack), pack[4]);
+    assert.equal(nextPounceTarget(rank, hit(5), pack[4].position, origin, 420, pack), undefined);
+  }
   assert.ok(ABILITIES.pounce.damageScale[10] > ABILITIES.pounce.damageScale[5], 'ascended chained pounces hit harder');
 });

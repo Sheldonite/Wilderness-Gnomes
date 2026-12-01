@@ -6,6 +6,9 @@ export type WeaponBehavior = 'direct' | 'boomerang' | 'lantern';
 
 export const PROJECTILE_DAMAGE_UPGRADE = 8;
 const LANTERN_SPLASH_DAMAGE_RATIO = 0.75;
+const SWORD_DAMAGE_REDUCTION = 0.1;
+const SWORD_HIT_HEAL = { chance: 1 / 3, amount: 1 } as const;
+const swordHealTrait = `1-in-${1 / SWORD_HIT_HEAL.chance} chance to heal ${SWORD_HIT_HEAL.amount} HP`;
 const weaponDamageUpgrade = displayDamage(PROJECTILE_DAMAGE_UPGRADE);
 
 interface WeaponBase {
@@ -49,6 +52,8 @@ export interface SwordWeaponDefinition extends WeaponBase {
   behavior: 'sword';
   reach: number;
   arcDegrees: number;
+  damageReduction: number;
+  hitHeal: { chance: number; amount: number };
 }
 
 export type WeaponDefinition = ProjectileWeaponDefinition | SwordWeaponDefinition;
@@ -154,13 +159,15 @@ export const WEAPONS: Record<ProjectileWeaponDefinition['id'], ProjectileWeaponD
   sword: {
     id: 'sword',
     name: 'Briarblade Sword',
-    description: 'A leaf-shaped blade that sweeps through nearby foes.',
-    shortTrait: 'close-range cleave',
+    description: `A leaf-shaped blade that sweeps through nearby foes. Take ${SWORD_DAMAGE_REDUCTION * 100}% less damage while wielding it. Each sword hit has a ${swordHealTrait}.`,
+    shortTrait: `close-range cleave · ${SWORD_DAMAGE_REDUCTION * 100}% damage reduction · ${swordHealTrait} per hit`,
     key: '7',
     icon: 'sword',
     behavior: 'sword',
     reach: 94,
     arcDegrees: 105,
+    damageReduction: SWORD_DAMAGE_REDUCTION,
+    hitHeal: SWORD_HIT_HEAL,
     cooldownMs: 780,
     projectileDamage: 32,
     projectileCount: 1,

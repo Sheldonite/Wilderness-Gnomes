@@ -1,6 +1,7 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), ts = require('typescript');
 const { GameManager } = require('../artifacts/ability-tests/game/core/GameManager.js');
+const { pounceCooldownScale } = require('../artifacts/ability-tests/game/core/PounceChain.js');
 
 // Run the real companion controller with a small sprite stand-in, without a browser renderer.
 function loadController(relative) {
@@ -38,13 +39,45 @@ test('Mystery attacks again while returning to a moving player, as soon as coold
   assert.equal(hits, 1);
   const movingPlayer = { x: 1500, y: 1000 };
   const next = { id: 2, position: { x: 1480, y: 1025 }, radius: 15, isDead: false };
-  cat.update(1000, movingPlayer, { x: 1, y: 0 }, [next], damage);
+  cat.update(stats.mysteryCooldownMs, movingPlayer, { x: 1, y: 0 }, [next], damage);
   assert.ok(cat.position.x < movingPlayer.x - 60, 'still returning, well short of the follow point');
   assert.match(cat.sprite.animation, /pounce/, 'starts attacking before arriving');
   for (let i = 0; i < 4; i++) cat.update(100, movingPlayer, { x: 1, y: 0 }, [next], damage);
   assert.equal(hits, 2);
   cat.update(100, movingPlayer, { x: 1, y: 0 }, [next], damage);
   assert.equal(hits, 2, 'does not hit a defeated target twice');
+});
+
+test('Mystery waits her full cooldown after five distinct hits at ranks 5 and 10', () => {
+  const player = { x: 1000, y: 1000 }, movement = { x: 0, y: 0 };
+  for (const rank of [5, 10]) {
+    const game = new GameManager();
+    game.level = rank;
+    game.syncCompanionToLevel();
+    const stats = game.playerStats;
+    const cat = new MysteryCompanion(scene(), stats, player);
+    const pack = Array.from({ length: 6 }, (_, i) => ({
+      id: i + 1, position: { x: player.x + 12 + i * 35, y: player.y }, radius: 15, isDead: false
+    }));
+    const hits = [];
+    const damage = (target, _amount, source) => {
+      assert.equal(source, 'companion');
+      hits.push(target.id);
+    };
+    const update = delta => cat.update(delta, player, movement, pack, damage);
+    update(600);
+    for (let i = 0; i < 5; i++) update(100);
+    assert.deepEqual(hits, [1, 2, 3, 4, 5]);
+
+    const cooldown = stats.mysteryCooldownMs * pounceCooldownScale(rank, stats.health, stats.maxHealth);
+    update(cooldown - 1);
+    assert.equal(hits.length, 5);
+    assert.doesNotMatch(cat.sprite.animation, /pounce/);
+    update(1);
+    assert.match(cat.sprite.animation, /pounce/);
+    for (let i = 0; i < 4 && hits.length === 5; i++) update(100);
+    assert.equal(hits[5], 1, 'a fresh chain can hit the first target again');
+  }
 });
 
 

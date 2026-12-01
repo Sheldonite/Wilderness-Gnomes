@@ -38,7 +38,7 @@ import { BossSchedule, type BossId } from '../../core/BossSchedule';
 import { BOSS_ABILITY_IDS, isBossAbility } from '../../config/bossAbilities';
 import { TOBIAS_SPRITE_KEY } from '../../config/tobiasSprite';
 import { COMPANION_NAMES, describeCompanionRank, MAX_COMPANION_RANK } from '../../config/companions';
-import { MarketProgress, marketProgress, emptyMarketProfile, type RunSettlementResult } from '../../core/MarketProgress';
+import { MarketProgress, marketProgress, emptyMarketProfile, goldForRun, type RunSettlementResult } from '../../core/MarketProgress';
 import type { Vector2Like } from '../../core/types';
 import { CollisionSystem } from '../../systems/CollisionSystem';
 import { EnemySpawner } from '../../systems/EnemySpawner';
@@ -774,7 +774,9 @@ export class GameScene extends Phaser.Scene {
       snapshot.nextBossRemainingMs = undefined;
       snapshot.nextBossName = undefined;
     }
-    this.uiManager.update({ ...snapshot, dashCooldownRatio: this.dashCooldownRatio });
+    const goldBalance = this.practiceRun ? 0 : marketProgress.goldBalance;
+    const runGold = this.finishedRunSettlement?.goldEarned ?? goldForRun(snapshot.level, this.gameManager.bonusGold, goldBalance);
+    this.uiManager.update({ ...snapshot, dashCooldownRatio: this.dashCooldownRatio, goldBalance, runGold });
     this.updateTreasureHud();
     this.uiManager.setPauseButtonState(this.gameManager.state === 'Paused');
 

@@ -518,6 +518,34 @@ test('UIManager constructor and update stay backward-compatible without options 
   }
 });
 
+test('in-run gold HUD updates the total and current run independently', () => {
+  const dom = setupDom();
+  try {
+    const game = new GameManager();
+    const ui = new UIManager(game, () => {}, CHARACTER, 'p.png', 'c.png');
+    const snapshot = game.getHudSnapshot();
+    const gold = dom.uiRoot.querySelector('.hud-top-right .hud-gold');
+    const total = gold.querySelector('.hud-gold-total');
+    const earned = gold.querySelector('.hud-gold-run');
+    const format = new Intl.NumberFormat();
+
+    ui.update({ ...snapshot, goldBalance: 1250, runGold: 0 });
+    assert.equal(total.textContent, format.format(1250));
+    assert.equal(earned.textContent, format.format(0));
+
+    ui.update({ ...snapshot, goldBalance: 1250, runGold: 7 });
+    assert.equal(total.textContent, format.format(1250));
+    assert.equal(earned.textContent, format.format(7));
+
+    ui.update({ ...snapshot, goldBalance: 1257, runGold: 7 });
+    assert.equal(total.textContent, format.format(1257));
+    assert.equal(earned.textContent, format.format(7));
+    ui.destroy();
+  } finally {
+    dom.teardown();
+  }
+});
+
 test('in-run status strip displays dash, Barkskin ward, active buffs, and the boss countdown', () => {
   const dom = setupDom();
   try {

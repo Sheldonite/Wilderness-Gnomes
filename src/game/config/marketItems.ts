@@ -1,3 +1,5 @@
+import { WEAPONS } from './weapons';
+
 export type MarketVendorId = 'forge' | 'apothecary' | 'outfitter' | 'curios';
 export type MarketCurrency = 'gold' | 'rocks';
 export type CosmeticSlot = 'aura' | 'trail' | 'buddy';
@@ -77,7 +79,7 @@ export const MARKET_ITEMS: readonly MarketItem[] = [
   { id: 'unlock-crossbow', vendorId: 'forge', kind: 'weapon', name: 'Heartwood Crossbow', description: 'A new arm for any wanderer. Bolts pierce through enemies.', effect: 'Permanent weapon unlock.', prices: [15], maxRank: 1, icon: 'blade', accent: 0xef9d64 },
   { id: 'unlock-boomerang', vendorId: 'forge', kind: 'weapon', name: 'Timber Boomerang', description: 'A carved hickory arc that sweeps through packs and curves back to your hand.', effect: 'Permanent weapon unlock.', prices: [20], maxRank: 1, icon: 'blade', accent: 0xd8a862 },
   { id: 'unlock-lantern', vendorId: 'forge', kind: 'weapon', name: "Will-o'-Wisp Lantern", description: 'A warm woodland lantern launching embers that burst on impact.', effect: 'Permanent weapon unlock.', prices: [25], maxRank: 1, icon: 'charm', accent: 0xffb864 },
-  { id: 'unlock-sword', vendorId: 'forge', kind: 'weapon', name: 'Briarblade Sword', description: 'A leaf-shaped blade that sweeps through nearby foes.', effect: 'Treasure chests can reveal sword-only upgrades.', prices: [30], maxRank: 1, icon: 'sword', accent: 0x8ec9a2 },
+  { id: 'unlock-sword', vendorId: 'forge', kind: 'weapon', name: 'Briarblade Sword', description: WEAPONS.sword.description, effect: 'Treasure chests can reveal sword-only upgrades.', prices: [30], maxRank: 1, icon: 'sword', accent: 0x8ec9a2 },
   { id: 'honey-glow', vendorId: 'outfitter', kind: 'cosmetic', cosmeticSlot: 'aura', name: 'Honey Glow', description: 'A warm golden halo with little dancing sparks.', effect: 'Aura slot · Visual only. Stacks with trail & buddy.', prices: [5], maxRank: 1, icon: 'charm', accent: 0xf6ce73 },
   { id: 'violet-glow', vendorId: 'outfitter', kind: 'cosmetic', cosmeticSlot: 'aura', name: 'Violet Glow', description: 'A lavender halo with soft woodland sparkles.', effect: 'Aura slot · Visual only. Stacks with trail & buddy.', prices: [5], maxRank: 1, icon: 'charm', accent: 0xc4a0ef },
   { id: 'glitter-trail', vendorId: 'outfitter', kind: 'cosmetic', cosmeticSlot: 'trail', name: 'Glitter Trail', description: 'Leave a twinkling trail of gold, pink and lilac as you walk.', effect: 'Trail slot · Visual only. Stacks with aura & buddy.', prices: [5], maxRank: 1, icon: 'charm', accent: 0xf3b5e6 },

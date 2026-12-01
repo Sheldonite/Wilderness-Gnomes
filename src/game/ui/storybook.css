@@ -242,7 +242,7 @@ button:focus-visible{outline:2px dashed var(--gold);outline-offset:5px}
   --outline-text:0 1px 0 #1b1006,1px 0 0 #1b1006,-1px 0 0 #1b1006,0 -1px 0 #1b1006,0 2px 6px #000a;
 }
 .visually-hidden{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-#ui-root :is(.hero-card,.boss-hud,.event-banner,.rare-rock-toast,.upgrade-receipt){
+#ui-root :is(.hero-card,.hud-gold,.boss-hud,.event-banner,.rare-rock-toast,.upgrade-receipt){
   background:var(--walnut);border:1px solid var(--walnut-edge);border-radius:12px;border-image:none;
   box-shadow:var(--panel-shadow);filter:none;color:var(--cream)
 }
@@ -275,9 +275,16 @@ button:focus-visible{outline:2px dashed var(--gold);outline-offset:5px}
 #ui-root .run-stats{top:14px;padding:0;gap:18px;background:none;border:0;border-image:none;box-shadow:none;filter:none}
 #ui-root .run-stats b{font:700 18px var(--display);color:var(--cream);text-shadow:var(--outline-text)}
 #ui-root .run-stats svg{width:16px;height:16px;color:var(--gold);filter:drop-shadow(0 1px 1px #000)}
-/* pause & quick controls, top right */
+/* gold and quick controls, top right */
 .hud-top-right{display:contents}
-#ui-root .hud-controls{top:10px;right:10px;gap:6px}
+.hud-actions{position:absolute;top:10px;right:10px;display:flex;align-items:flex-start;gap:6px;max-width:calc(50% - 80px)}
+.hud-gold{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;min-height:38px;padding:4px 9px}
+.hud-gold>svg{width:16px;height:16px;flex:none;color:var(--gold)}
+.hud-gold>span{display:grid;gap:1px;min-width:0}
+.hud-gold>span+span{padding-left:8px;border-left:1px solid #c9a15a66}
+.hud-gold small{font:600 12px/1 var(--display);white-space:nowrap}
+.hud-gold strong{font:700 14px/1.08 var(--display);font-variant-numeric:tabular-nums;color:var(--gold);overflow-wrap:anywhere}
+#ui-root .hud-controls{position:static;flex:none;gap:6px}
 #ui-root .hud-controls .pause-button,#ui-root .mute-button{position:static;top:auto;right:auto;width:38px;height:38px;padding:0;justify-content:center;border-radius:50%;
   background:var(--walnut);border:1px solid var(--walnut-edge);border-image:none;box-shadow:var(--panel-shadow);filter:none;color:var(--gold)}
 #ui-root .aim-button{position:static;height:38px;padding:0 11px;border-radius:999px;gap:5px;
@@ -289,7 +296,7 @@ button:focus-visible{outline:2px dashed var(--gold);outline-offset:5px}
 #ui-root :is(.pause-button,.hud-icon-button) svg{width:16px;height:16px}
 #ui-root :is(.pause-button,.hud-icon-button):hover{background:linear-gradient(180deg,#4d331d,#2c1c0f);filter:none}
 /* unobtrusive status strip below hero card */
-#ui-root .status-strip{position:absolute;top:88px;left:10px;display:flex;flex-wrap:wrap;align-items:center;gap:5px;max-width:min(320px,calc(100vw - 20px));pointer-events:none;z-index:4}
+#ui-root .status-strip{position:absolute;top:88px;left:10px;display:flex;flex-wrap:wrap;align-items:center;gap:5px;max-width:min(320px,calc(50vw - 220px));pointer-events:none;z-index:4}
 #ui-root .status-pill{position:relative;overflow:hidden;display:inline-flex;align-items:center;gap:5px;min-height:26px;padding:3px 9px;border-radius:999px;
   background:var(--walnut);border:1px solid #c9a15aa8;box-shadow:var(--panel-shadow);color:var(--cream);font:600 12px/1.2 var(--display);white-space:nowrap;font-variant-numeric:tabular-nums}
 #ui-root .status-pill svg{width:14px;height:14px;color:var(--gold);flex-shrink:0}
@@ -372,7 +379,7 @@ button:focus-visible{outline:2px dashed var(--gold);outline-offset:5px}
 #ui-root .xp-value{position:absolute;right:2px;bottom:11px;font:600 12px var(--display);color:var(--cream);text-shadow:var(--outline-text);font-variant-numeric:tabular-nums}
 /* the boss, under the clock */
 #ui-root .boss-hud{top:46px;width:min(400px,calc(100% - 20px));padding:7px 14px 9px}
-#ui-root .encounter-hud{position:absolute;top:46px;left:50%;transform:translateX(-50%);width:min(400px,calc(100% - 20px));display:flex;flex-direction:column;align-items:center;gap:5px;pointer-events:none;z-index:12}
+#ui-root .encounter-hud{position:absolute;top:70px;left:50%;transform:translateX(-50%);width:min(400px,calc(100% - 20px));display:flex;flex-direction:column;align-items:center;gap:5px;pointer-events:none;z-index:12}
 #ui-root .encounter-hud > :is(.boss-hud,.event-banner){position:relative;top:auto;left:auto;transform:none}
 #ui-root .encounter-hud > .boss-hud{width:100%}
 #ui-root .encounter-hud > .event-banner{order:1;animation:encounter-note-in .3s ease-out}
@@ -386,7 +393,7 @@ button:focus-visible{outline:2px dashed var(--gold);outline-offset:5px}
 #ui-root .boss-track i{border-radius:4px;background:linear-gradient(180deg,#ffcf7a,#e5652e 55%,#9e2d17);box-shadow:inset 0 1px 0 #ffe0a066}
 /* short notes: set pieces under the clock, rocks under pause, upgrades above the xp bar */
 #ui-root .event-banner{top:46px;padding:7px 18px;font:700 14px var(--display);color:var(--gold);text-shadow:none}
-#ui-root .rare-rock-toast{position:absolute;top:56px;right:10px;display:flex;align-items:center;gap:8px;padding:7px 12px;pointer-events:none;animation:event-banner-in .3s ease-out}
+#ui-root .rare-rock-toast{position:absolute;top:78px;right:10px;display:flex;align-items:center;gap:8px;padding:7px 12px;pointer-events:none;animation:encounter-note-in .3s ease-out}
 .rare-rock-toast>svg{width:18px;height:18px;color:var(--gold)}
 .rare-rock-toast span{display:flex;flex-direction:column}
 .rare-rock-toast strong{font:600 13px var(--display)}
@@ -395,10 +402,10 @@ button:focus-visible{outline:2px dashed var(--gold);outline-offset:5px}
 #ui-root .upgrade-receipt{bottom:28px;padding:8px 16px;font-size:13px}
 #ui-root .upgrade-receipt strong{font-family:var(--display);color:var(--gold)}
 #ui-root .upgrade-receipt span{color:#f1e2c0}
-@media(max-width:600px){
+@media(max-width:900px){
   #ui-root .game-ui{
     position:absolute;inset:0;display:grid;grid-template-columns:minmax(0,1fr) auto;
-    grid-template-rows:auto auto auto 1fr;align-items:start;gap:5px 8px;padding:8px 10px 0
+    grid-template-rows:auto auto auto auto 1fr;align-items:start;gap:5px 8px;padding:8px 10px 0
   }
   .hero-card{position:static;grid-area:1/1;justify-self:start;max-width:100%;gap:8px;padding:6px 8px}
   .hero-info{width:130px;min-width:0}
@@ -407,19 +414,27 @@ button:focus-visible{outline:2px dashed var(--gold);outline-offset:5px}
   #ui-root .health-value{white-space:nowrap}
   .companion-badge{gap:2px 4px}
   .hud-top-right{display:flex;grid-area:1/2;flex-direction:column;align-items:flex-end;gap:6px}
-  #ui-root .hud-controls{position:static;gap:5px}
+  .hud-actions{position:static;max-width:calc(100vw - 224px)}
+  .hud-gold{min-height:34px}
+  #ui-root .hud-controls{gap:5px}
   #ui-root .hud-controls .pause-button,#ui-root .mute-button{width:34px;height:34px}
   #ui-root .aim-button{height:34px;padding:0 9px;font-size:11px}
   #ui-root .run-stats{position:static;transform:none;gap:12px}
   #ui-root .run-stats b{font-size:15px}
   #ui-root .status-strip{position:static;grid-area:2/1/3/-1;max-width:100%}
   #ui-root .encounter-hud{position:static;grid-area:3/1/4/-1;justify-self:center;transform:none}
-  .rare-rock-toast{top:170px}
+  #ui-root .rare-rock-toast{position:static;grid-area:4/1/5/-1;justify-self:end;max-width:100%}
   #ui-root .touch-joystick{left:14px;bottom:28px;width:104px;height:104px}
   #ui-root .joystick-knob{width:42px;height:42px}
   #ui-root .touch-dash-button{right:14px;bottom:34px;width:68px;height:68px}
 }
+@media(max-width:520px){
+  .hud-actions{flex-direction:column;align-items:flex-end;max-width:164px}
+}
 @media(max-width:375px){
+  .hud-actions{max-width:112px}
+  .hud-gold{gap:6px;padding-inline:6px}
+  .hud-gold>span+span{padding-left:6px}
   #ui-root .aim-button{width:34px;padding:0}
   #ui-root .aim-button .hud-btn-label{display:none}
   #ui-root .hud-portrait{width:44px;height:44px}

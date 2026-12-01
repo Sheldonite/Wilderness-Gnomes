@@ -113,6 +113,8 @@ export interface HudSnapshot {
   kills: number;
   rerollsRemaining?: number;
   bonusGold?: number;
+  goldBalance?: number;
+  runGold?: number;
   dashCooldownRatio?: number;
   wardStatus?: 'locked' | 'ready' | 'protecting' | 'recharging';
   wardLeaves?: number;

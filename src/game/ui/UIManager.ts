@@ -35,6 +35,7 @@ export interface DamageBreakdownItem {
 }
 
 const TOUCH_DEADZONE_PX = 4;
+const goldFormat = new Intl.NumberFormat();
 // Left-to-right order in upgrade-pixel-icons.png.
 const UPGRADE_PIXEL_ICONS = [
   'star', 'chest', 'crownfire', 'stormcall', 'phoenix', 'ricochet', 'firefly', 'roots',
@@ -62,6 +63,8 @@ export class UIManager {
   private readonly level: HTMLElement;
   private readonly time: HTMLElement;
   private readonly kills: HTMLElement;
+  private readonly goldTotal: HTMLElement;
+  private readonly goldRun: HTMLElement;
   private readonly pauseButton: HTMLButtonElement;
   private readonly muteButton: HTMLButtonElement;
   private readonly aimButton: HTMLButtonElement;
@@ -218,10 +221,16 @@ export class UIManager {
           <div class="status-pill treasure-pill" hidden></div>
         </div>
         <div class="hud-top-right">
-          <div class="hud-controls">
-            <button class="hud-icon-button aim-button" type="button" aria-pressed="${this.manualAim}"></button>
-            <button class="hud-icon-button mute-button" type="button" aria-pressed="${this.muted}"></button>
-            <button class="pause-button" type="button" aria-label="Pause game" title="Pause (Esc)">${icon('pause')}<span class="visually-hidden">Pause</span></button>
+          <div class="hud-actions">
+            <div class="hud-gold" role="group" aria-label="Gold">${icon('gold')}
+              <span><small>Total</small><strong class="hud-gold-total">0</strong></span>
+              <span><small>This run</small><strong class="hud-gold-run">0</strong></span>
+            </div>
+            <div class="hud-controls">
+              <button class="hud-icon-button aim-button" type="button" aria-pressed="${this.manualAim}"></button>
+              <button class="hud-icon-button mute-button" type="button" aria-pressed="${this.muted}"></button>
+              <button class="pause-button" type="button" aria-label="Pause game" title="Pause (Esc)">${icon('pause')}<span class="visually-hidden">Pause</span></button>
+            </div>
           </div>
           <div class="run-stats"><span class="time-stat" aria-label="Time in the woods">${icon('clock')}<b>0:00</b></span><span class="kill-stat" aria-label="Foes defeated">${icon('leaf')}<b>0</b></span></div>
         </div>
@@ -238,6 +247,7 @@ export class UIManager {
     this.healthFill = this.query('.health-fill'); this.xpFill = this.query('.xp-fill');
     this.healthValue = this.query('.health-value'); this.xpValue = this.query('.xp-value');
     this.level = this.query('.level-seal'); this.time = this.query('.time-stat b'); this.kills = this.query('.kill-stat b');
+    this.goldTotal = this.query('.hud-gold-total'); this.goldRun = this.query('.hud-gold-run');
     this.pauseButton = this.query<HTMLButtonElement>('.pause-button');
     this.muteButton = this.query<HTMLButtonElement>('.mute-button');
     this.aimButton = this.query<HTMLButtonElement>('.aim-button');
@@ -338,6 +348,10 @@ export class UIManager {
     this.xpValue.textContent = `${snapshot.xp} / ${snapshot.xpToNextLevel} XP`;
     this.level.textContent = String(snapshot.level); this.level.setAttribute('aria-label', `Level ${snapshot.level}`);
     this.time.textContent = formatTime(snapshot.elapsedSeconds); this.kills.textContent = String(snapshot.kills);
+    const totalGold = goldFormat.format(snapshot.goldBalance ?? 0);
+    const runGold = goldFormat.format(snapshot.runGold ?? 0);
+    if (this.goldTotal.textContent !== totalGold) this.goldTotal.textContent = totalGold;
+    if (this.goldRun.textContent !== runGold) this.goldRun.textContent = runGold;
     for (const [selector, value, max] of [['.health-track', snapshot.health, snapshot.maxHealth], ['.xp-track', snapshot.xp, snapshot.xpToNextLevel]] as const) {
       const element = this.query(selector); element.setAttribute('aria-valuenow', String(value)); element.setAttribute('aria-valuemax', String(max));
     }

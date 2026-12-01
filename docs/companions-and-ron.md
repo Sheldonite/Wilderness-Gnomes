@@ -20,8 +20,9 @@ Every companion starts at rank 1 of 10. The companion's rank matches the wandere
 through level 10 and stays at rank 10 for the rest of the run. Growth is automatic, including
 when the wanderer skips an upgrade choice.
 
-- **Mystery** chains an extra pounce at rank 1 and gains damage, reach, and a faster recovery
-  as she grows. She unlocks Feral Frenzy at rank 5 and Bloodlust at rank 10.
+- **Mystery** can hit two targets per chain at rank 1 and up to five from rank 5 onward. Her pounce
+  cooldown starts when the chain ends. Feral Frenzy at rank 5 and Bloodlust at rank 10 improve
+  her recovery and chained damage.
 - **Midnight** swats harder, farther, and more often with each rank. She sweeps a wider arc at
   rank 5 and hits all around her at rank 10.
 - **Frankie** starts with one buzzard and adds a bird at ranks 2, 4, 6, and 8. Gale Stoop

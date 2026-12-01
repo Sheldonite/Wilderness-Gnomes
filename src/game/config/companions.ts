@@ -1,7 +1,7 @@
 import { displayDamage } from './combatDisplay';
 import { BALANCE } from './balance';
-import { ABILITIES } from './abilities';
 import { midnightSwatPower } from './midnightSwat';
+import { pounceTargetLimit } from '../core/PounceChain';
 import type { CompanionId, PlayerCharacterId, PlayerStats } from '../core/types';
 
 /**
@@ -56,8 +56,8 @@ export function describeCompanionRank(id: CompanionId, rank: number, stats?: Pla
     case 'mystery': {
       const damage = stats?.mysteryDamage ?? b.mysteryDamage * companionPower(rank);
       const r = Math.max(0, Math.min(MAX_COMPANION_RANK, Math.floor(rank)));
-      const chain = r >= 10 ? ABILITIES.pounce.frenzy[1].maxChain : r >= 5 ? ABILITIES.pounce.frenzy[0].maxChain : r ? 1 : 0;
-      const pounces = chain ? ` · chains ${chain + 1} pounces` : '';
+      const targets = pounceTargetLimit(r);
+      const pounces = targets > 1 ? ` · up to ${targets} targets per chain` : '';
       const frenzy = r >= 10 ? ' · Bloodlust' : r >= 5 ? ' · Feral Frenzy' : '';
       return `${Math.round(displayDamage(damage))} damage per pounce${pounces}${frenzy}`;
     }

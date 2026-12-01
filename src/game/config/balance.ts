@@ -251,7 +251,8 @@ export const BALANCE = {
     chancePerLevel: 0.4,
     minSpawnDistance: 120,
     maxSpawnDistance: 260,
-    collectRange: 38,
+    collectRangeX: 46,
+    collectRangeY: 66,
     spacing: 70,
     placementAttempts: 32
   },

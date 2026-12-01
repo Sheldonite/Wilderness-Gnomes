@@ -3,11 +3,10 @@ import type { CombatTarget } from './CombatResolver';
 import type { AbilityRank, Vector2Like } from './types';
 import { distanceSq } from '../utils/math';
 
-/** How many extra pounces Mystery may chain after her first hit. */
-export function pounceChainLimit(rank: AbilityRank): number {
-  if (!rank) return 0;
-  const t = awakeningTier(rank);
-  return t >= 0 ? ABILITIES.pounce.frenzy[t].maxChain : 1;
+/** How many distinct targets Mystery can hit in a chain, including her first pounce. */
+export function pounceTargetLimit(rank: number): number {
+  if (awakeningTier(rank) >= 0) return ABILITIES.pounce.maxTargets;
+  return rank >= 1 ? 2 : 1;
 }
 
 /** Damage multiplier for a chained pounce. */
@@ -23,9 +22,9 @@ export function pounceCooldownScale(rank: AbilityRank, health: number, maxHealth
   return health > maxHealth * f.healthFraction ? f.cooldownScale : 1;
 }
 
-export function nextPounceTarget<T extends CombatTarget>(rank: AbilityRank, hitIds: Set<number>, chainedSoFar: number,
+export function nextPounceTarget<T extends CombatTarget>(rank: AbilityRank, hitIds: ReadonlySet<number>,
   origin: Vector2Like, player: Vector2Like, playerRange: number, enemies: T[]): T | undefined {
-  if (chainedSoFar >= pounceChainLimit(rank)) return undefined;
+  if (hitIds.size >= pounceTargetLimit(rank)) return undefined;
   let nearest = ABILITIES.pounce.range ** 2;
   let target: T | undefined;
   for (const enemy of enemies) {
@@ -38,5 +37,5 @@ export function nextPounceTarget<T extends CombatTarget>(rank: AbilityRank, hitI
 
 export function secondPounceTarget<T extends CombatTarget>(rank: AbilityRank, firstId: number,
   origin: Vector2Like, player: Vector2Like, playerRange: number, enemies: T[]): T | undefined {
-  return nextPounceTarget(rank, new Set([firstId]), 0, origin, player, playerRange, enemies);
+  return nextPounceTarget(rank, new Set([firstId]), origin, player, playerRange, enemies);
 }

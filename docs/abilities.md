@@ -35,7 +35,7 @@ The complete values, names and card descriptions live in `src/game/config/abilit
 - Acorns cast every four seconds at a target within 420 pixels. The visible 0.45-second warning stays at the original location, even if the target moves or dies.
 - A newly acquired ward starts charged. Contact consumes it, grants 0.5 seconds of protection, and starts its recharge. Direct damage used by development review controls bypasses the ward.
 - Magnet pulses tag existing nearby crystals; those crystals travel at 600 pixels per second until collected. XP is awarded through normal collection, with surplus XP processed one level-up choice at a time.
-- Mystery can chain one extra pounce at rank 1. Her rank-5 and rank-10 milestones let her chain more pounces. Each new target must be a living enemy she has yet to hit in the chain, within 180 pixels of Mystery and within her pounce range from the player.
+- Mystery can hit two targets per chain at rank 1 and up to five from rank 5 onward. Her pounce cooldown starts when the chain ends. Each new target must be a living enemy she has yet to hit in the chain, within 180 pixels of Mystery and within her pounce range from the player.
 
 Combat applies the global 2× damage multiplier once to every hit in either direction. All damage to foes uses the same defeat gate, and enemy destruction is deferred until the end of combat processing. Timers use gameplay time. Pausing, level-up selection, game over and the sprite debugger freeze simulation. Restart constructs fresh ranks, timers, hit histories and objects.
 

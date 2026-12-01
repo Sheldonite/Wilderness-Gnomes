@@ -48,6 +48,7 @@ export class GameManager {
   xp = 0;
   xpToNextLevel: number = xpThreshold(1);
   readonly playerStats: PlayerStats;
+  private readonly damageTakenMultiplier: number;
   private wardWasUnlocked = false;
   private wardReadyAt = 0;
   private wardProtectedUntil = 0;
@@ -77,6 +78,7 @@ export class GameManager {
     const arm = getWeapon(weaponId);
     this.marketBonuses = marketBonuses(marketProfile);
     const bonuses = this.marketBonuses;
+    this.damageTakenMultiplier = bonuses.damageTakenMultiplier * (arm.behavior === 'sword' ? 1 - arm.damageReduction : 1);
     const passive = CHARACTER_PASSIVES[characterId] ?? CHARACTER_PASSIVES.wizard;
     this.rerollsRemaining = 1 + ((bonuses as any).extraRerolls ?? 0) + passive.extraRerolls;
     const companionId = COMPANION_BY_CHARACTER[characterId] ?? COMPANION_BY_CHARACTER.wizard;
@@ -416,7 +418,7 @@ export class GameManager {
       }
     }
     const fromBoss = source === 'boss-contact' || source === 'boss-direct';
-    let damage = amount * this.marketBonuses.damageTakenMultiplier;
+    let damage = amount * this.damageTakenMultiplier;
     if (fromBoss) damage *= bossDamageMultiplier(this.playerLevelAtBossSpawn ?? this.level);
     if (this.encoreState === 'active') {
       const { encore } = BALANCE;

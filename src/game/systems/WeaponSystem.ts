@@ -16,7 +16,7 @@ export class WeaponSystem {
   private readonly playerAnchor: Vector2Like = { x: 0, y: 0 };
   aimAngle = 0;
 
-  constructor(private readonly scene: Phaser.Scene) {}
+  constructor(private readonly scene: Phaser.Scene, private readonly random: () => number = Math.random) {}
 
   consumeShot(): boolean {
     const fired = this.shotThisFrame;
@@ -161,9 +161,13 @@ export class WeaponSystem {
     riposte: boolean
   ): void {
     const damage = this.attackDamage(stats, echo) * (riposte ? SWORD_TREASURE_EFFECTS.riposteDamageMultiplier : 1);
+    const { hitHeal } = WEAPONS.sword;
     for (const enemy of enemies) {
-      if (!enemy.isDead && swordHits(origin, angle, reach, halfArc, enemy)) {
-        dealDamage?.(enemy, damage, echo ? 'traveling-marionette' : 'weapon');
+      if (enemy.isDead || !swordHits(origin, angle, reach, halfArc, enemy)) continue;
+      const healthBefore = enemy.health;
+      dealDamage?.(enemy, damage, echo ? 'traveling-marionette' : 'weapon');
+      if (enemy.health < healthBefore && stats.health > 0 && stats.health < stats.maxHealth && this.random() < hitHeal.chance) {
+        stats.health = Math.min(stats.maxHealth, stats.health + hitHeal.amount);
       }
     }
 

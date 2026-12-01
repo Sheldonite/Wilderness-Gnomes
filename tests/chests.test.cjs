@@ -249,6 +249,21 @@ test('one chest gives one real upgrade, freezes the run, and leaves level and XP
   assert.equal(drops.chests.length, 0);
 });
 
+test('ordinary and boss chests have more pickup reach vertically than horizontally', () => {
+  for (const kind of ['chest', 'boss']) {
+    for (const [x, y, shouldCollect] of [
+      [0, -66, true], [0, 66, true], [46, 0, true], [30, -48, true],
+      [0, -67, false], [47, 0, false], [36, -50, false]
+    ]) {
+      const drops = new ChestDrops(ground, () => .99), game = new GameManager();
+      const chest = kind === 'boss' ? drops.addBoss(origin) : drops.addChest(origin);
+      const player = { x: origin.x + x, y: origin.y + y };
+      assert.equal(drops.collectNearby(player, game), shouldCollect ? chest : undefined, `${kind} at (${x}, ${y})`);
+      assert.equal(game.state, shouldCollect ? 'LevelUpPaused' : 'Playing');
+    }
+  }
+});
+
 test('paused, dead and leveling players cannot consume chests; walls prevent collection', () => {
   const drops = new ChestDrops(ground, seeded(56)), game = new GameManager();
   drops.pending = 1; const chest = drops.spawnNear(origin);
@@ -258,9 +273,12 @@ test('paused, dead and leveling players cannot consume chests; walls prevent col
     assert.equal(drops.chests.length, 1);
   }
   game.state = 'Playing';
-  const walled = new ChestDrops({ blocked: () => false, clear: () => false });
+  const nav = new SceneryNavigation(false);
+  const player = { x: chest.position.x, y: chest.position.y - 60 };
+  nav.addCircle(player.x, player.y + 30, 8);
+  const walled = new ChestDrops(nav);
   walled.chests.push(chest);
-  assert.equal(walled.collectNearby(chest.position, game), undefined);
+  assert.equal(walled.collectNearby(player, game), undefined);
   assert.equal(game.state, 'Playing');
 });
 

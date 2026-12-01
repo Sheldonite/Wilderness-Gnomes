@@ -78,8 +78,8 @@ export const ABILITIES = {
     harvest: [{ bonusPerCrystal: .015, maxBonus: .4, durationMs: 12000, healPerCrystal: 0 },
               { bonusPerCrystal: .025, maxBonus: .75, durationMs: 15000, healPerCrystal: 1 }] },
   /** Mystery's pounce chain, indexed by her companion rank (not an upgrade card). */
-  pounce: { range: 180, damageScale: [0, .6, .8, 1, 1.1, 1.2, 1.25, 1.3, 1.35, 1.4, 1.5],
-    frenzy: [{ maxChain: 8, cooldownScale: .4, healthFraction: .5 }, { maxChain: 12, cooldownScale: .35, healthFraction: 0 }] },
+  pounce: { range: 180, maxTargets: 5, damageScale: [0, .6, .8, 1, 1.1, 1.2, 1.25, 1.3, 1.35, 1.4, 1.5],
+    frenzy: [{ cooldownScale: .4, healthFraction: .5 }, { cooldownScale: .35, healthFraction: 0 }] },
   /** Ron: a wide ribbon arc in the way he faces, throwing foes back. */
   ribbon: { cooldownMs: 2600, arcDegrees: 150, range: 210,
     damage: [0, 26, 34, 42, 50, 74, 80, 86, 92, 98, 140],

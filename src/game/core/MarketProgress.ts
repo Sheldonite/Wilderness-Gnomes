@@ -82,6 +82,14 @@ export function goldForLevel(level: number): number {
   return 10 + (reached - 20);
 }
 
+export function goldForRun(level: number, bonusGold: number, balance: number): number {
+  const safeBonus = Number.isFinite(bonusGold) && bonusGold > 0
+    ? Math.min(Number.MAX_SAFE_INTEGER, Math.floor(bonusGold)) : 0;
+  const room = Number.MAX_SAFE_INTEGER - balance;
+  const levelEarned = Math.min(goldForLevel(level), room);
+  return levelEarned + Math.min(safeBonus, room - levelEarned);
+}
+
 function safeRank(profile: Pick<MarketProfile, 'ranks'> | undefined, id: MarketItemId): number {
   const ranks = profile?.ranks;
   const rank = ranks && Object.prototype.hasOwnProperty.call(ranks, id) ? ranks[id] : undefined;
@@ -127,6 +135,7 @@ export class MarketProgress {
   }
 
   get equippedWeapon(): AnyWeaponId { return this.current.equippedWeapon; }
+  get goldBalance(): number { return this.current.gold; }
   get equippedCosmetic(): CosmeticId | null {
     const { aura, trail, buddy } = this.current.equippedCosmetics;
     return aura ?? trail ?? buddy;
@@ -225,11 +234,7 @@ export class MarketProgress {
       if (this.dirty) this.persist(this.current);
       return { status: 'already-settled', goldEarned: 0, ...this.result() };
     }
-    const safeBonus = Number.isFinite(bonusGold) && bonusGold > 0
-      ? Math.min(Number.MAX_SAFE_INTEGER, Math.floor(bonusGold)) : 0;
-    const room = Number.MAX_SAFE_INTEGER - this.current.gold;
-    const levelEarned = Math.min(goldForLevel(level), room);
-    const goldEarned = levelEarned + Math.min(safeBonus, room - levelEarned);
+    const goldEarned = goldForRun(level, bonusGold, this.current.gold);
     this.persist({ ...this.current, gold: this.current.gold + goldEarned, settledRuns: [...this.current.settledRuns, runId] });
     return { status: 'awarded', goldEarned, ...this.result() };
   }

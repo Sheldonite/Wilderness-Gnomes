@@ -28,8 +28,7 @@ export class MysteryCompanion {
   private target?: EnemyController;
   private hasHitThisPounce = false;
   private isSecondPounce = false;
-  private chainHits = new Set<number>();
-  private chained = 0;
+  private readonly chainHits = new Set<number>();
   private trailMs = 0;
   private lastMoveDirection: Vector2Like = { x: 0, y: 1 };
 
@@ -54,11 +53,11 @@ export class MysteryCompanion {
     enemies: EnemyController[],
     damage: DealDamage
   ): void {
-    this.cooldownRemainingMs = Math.max(0, this.cooldownRemainingMs - deltaMs);
     if (this.state === 'pouncing') {
       this.updatePounce(deltaMs, playerPosition, enemies, damage);
       return;
     }
+    this.cooldownRemainingMs = Math.max(0, this.cooldownRemainingMs - deltaMs);
 
     const followTarget = this.navigation?.nearest(this.getFollowTarget(playerPosition), 12) ?? this.getFollowTarget(playerPosition);
     const before = this.position;
@@ -113,8 +112,8 @@ export class MysteryCompanion {
       const charmMultiplier = (this.stats as { mysteryDamageMultiplier?: number }).mysteryDamageMultiplier ?? 1;
       const baseDamage = (this.stats.mysteryDamage || BALANCE.companion.mysteryDamage) * rankScale * charmMultiplier;
       damage(this.target, baseDamage * (this.isSecondPounce ? chainDamageScale(rank) : 1), 'companion');
-      const next = nextPounceTarget(rank, this.chainHits, this.chained, this.position, playerPosition, this.stats.mysteryPounceRange, enemies);
-      if (next) { this.chained++; this.beginPounce(next, true); return; }
+      const next = nextPounceTarget(rank, this.chainHits, this.position, playerPosition, this.stats.mysteryPounceRange, enemies);
+      if (next) { this.beginPounce(next, true); return; }
       this.beginReturn();
     }
   }
@@ -130,11 +129,7 @@ export class MysteryCompanion {
     this.hasHitThisPounce = false;
     this.pounceAgeMs = 0;
     this.isSecondPounce = second;
-    if (!second) {
-      this.chainHits.clear(); this.chained = 0;
-      const rank = this.companionRank;
-      this.cooldownRemainingMs = this.stats.mysteryCooldownMs * pounceCooldownScale(rank, this.stats.health, this.stats.maxHealth);
-    }
+    if (!second) this.chainHits.clear();
 
     const direction = normalize(target.position.x - this.sprite.x, target.position.y - this.sprite.y);
     this.lastMoveDirection = direction;
@@ -142,6 +137,8 @@ export class MysteryCompanion {
   }
 
   private beginReturn(): void {
+    const { health, maxHealth, mysteryCooldownMs } = this.stats;
+    this.cooldownRemainingMs = mysteryCooldownMs * pounceCooldownScale(this.companionRank, health, maxHealth);
     this.state = 'returning';
     this.target = undefined;
     this.hasHitThisPounce = false;

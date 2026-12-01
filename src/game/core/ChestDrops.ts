@@ -82,8 +82,12 @@ export class ChestDrops {
   collectNearby(player: Vector2Like, game: GameManager,
     owned: Partial<Record<TreasureId, number>> = game.playerStats.upgradeCounts): ChestDrop | undefined {
     if (game.state !== 'Playing') return;
-    const index = this.chests.findIndex(chest => distanceSq(chest.position, player) <= BALANCE.chest.collectRange ** 2 &&
-      this.navigation.clear(player, chest.position, BALANCE.player.radius));
+    const { collectRangeX, collectRangeY } = BALANCE.chest;
+    const index = this.chests.findIndex(({ position }) => {
+      const dx = (player.x - position.x) / collectRangeX;
+      const dy = (player.y - position.y) / collectRangeY;
+      return dx * dx + dy * dy <= 1 && this.navigation.clear(player, position, BALANCE.player.radius);
+    });
     if (index < 0 || !game.openChestUpgrade(this.chests[index].kind)) return;
     const [chest] = this.chests.splice(index, 1);
     const weaponId = game.playerStats.weaponId;
