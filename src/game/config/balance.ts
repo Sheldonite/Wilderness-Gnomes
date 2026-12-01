@@ -109,8 +109,8 @@ export const BALANCE = {
     curlMs: 380,
     recoverMs: 520,
     cooldownMs: 1600,
-    walkDamage: 10,
-    rollDamage: 20,
+    walkDamage: 20,
+    rollDamage: 40,
     radius: 18,
     scale: 1.2
   },

@@ -34,9 +34,9 @@ A great buzzard in a little gold crown, in pixel art seen from above as he soars
 
 - **Circling:** he orbits the player on a flattened ellipse, so he stays on screen. In the air he takes **half damage** and cannot body-check.
 - He cycles **dive → feather volley → dive → gust**.
-- **Dive:** a fixed-length shadow lane locks through the player, then he dives down it. Each dive can hit once (28 damage and knockback). He lands afterward and takes **+30% damage** for 1.7 seconds.
-- **Feather volley:** a fan of 7 feathers along a locked aim, 9 damage each.
-- **Gust:** a wing-beat cone (400px) that hurls a player caught inside it (10 damage, big knockback).
+- **Dive:** a fixed-length shadow lane locks through the player, then he dives down it. Each dive can hit once (56 damage and knockback). He lands afterward and takes **+30% damage** for 1.7 seconds.
+- **Feather volley:** a fan of 7 feathers along a locked aim, 18 damage each.
+- **Gust:** a wing-beat cone (400px) that hurls a player caught inside it (20 damage, big knockback).
 - **Enraged (below 40%):** two dives back to back, quicker windups, an 11-feather volley, shorter circling and shorter landings.
 
 ### Buzzard enemies (level 25 onward)

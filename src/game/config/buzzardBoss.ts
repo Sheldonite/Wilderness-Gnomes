@@ -3,7 +3,7 @@
  * and comes down only to dive. After a dive he lands to catch his breath: that is the moment to strike.
  */
 export const BUZZARD = {
-  name: 'King Frankie', health: 22000, healthPerMinute: 380, contactDamage: 22,
+  name: 'King Frankie', health: 22000, healthPerMinute: 380, contactDamage: 44,
   radius: 36, spawnDistance: 380, introductionMs: 2000,
   /** Circling: he orbits the player at this distance, flying over scenery. The orbit is squashed
    * top to bottom so he stays on a wide, short screen. */
@@ -14,12 +14,12 @@ export const BUZZARD = {
   /** What he does each time he finishes circling, in order, round and round. */
   attackOrder: ['dive', 'volley', 'dive', 'gust'] as readonly ('dive' | 'volley' | 'gust')[],
   diveWindupMs: 750, enragedDiveWindupMs: 520, diveSpeed: 950, diveOvershoot: 320,
-  diveDamage: 28, diveKnockback: 150, enragedDives: 2, diveGapMs: 260,
+  diveDamage: 56, diveKnockback: 150, enragedDives: 2, diveGapMs: 260,
   perchMs: 1700, enragedPerchMs: 1200,
   /** Feather volley: a fan of feathers along a locked aim. */
-  volleyWindupMs: 550, volleyFeathers: 7, enragedVolleyFeathers: 11, volleySpread: 1.2, featherSpeed: 400, featherDamage: 9,
+  volleyWindupMs: 550, volleyFeathers: 7, enragedVolleyFeathers: 11, volleySpread: 1.2, featherSpeed: 400, featherDamage: 18,
   /** Gust: a wing-beat cone that hurls the player back. */
-  gustWindupMs: 750, gustRange: 400, gustHalfAngle: .7, gustDamage: 10, gustKnockback: 240,
+  gustWindupMs: 750, gustRange: 400, gustHalfAngle: .7, gustDamage: 20, gustKnockback: 240,
   enrageFraction: .4,
   xp: 330
 } as const;
