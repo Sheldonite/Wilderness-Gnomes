@@ -4,6 +4,7 @@ import { BALANCE } from '../config/balance';
 import type { PlayerCharacterDefinition } from '../config/playerCharacters';
 import { LOOK, reducedMotion } from '../config/presentation';
 import { WEAPONS } from '../config/weapons';
+import { swordHalfArc } from '../core/SwordSwing';
 import type { PlayerStats, Vector2Like } from '../core/types';
 import { clamp, lerpAngle, normalize } from '../utils/math';
 import { PlayerAura } from './PlayerAura';
@@ -60,6 +61,7 @@ export class PlayerController {
   private aimAngle = 0;
   private displayedAim = 0;
   private recoil = 0;
+  private swingAim = 0;
   private dashRemainingMs = 0;
   private dashCooldownMs = 0;
   private dashDirection: Vector2Like = { x: 0, y: 1 };
@@ -138,8 +140,9 @@ export class PlayerController {
     this.aimAngle = angle;
   }
 
-  kickArm(): void {
+  kickArm(angle = this.aimAngle): void {
     this.recoil = 1;
+    this.swingAim = angle;
   }
 
   update(deltaMs: number, input: MovementKeys | PlayerMoveInput): void {
@@ -328,15 +331,21 @@ export class PlayerController {
     this.displayedAim = lerpAngle(this.displayedAim, this.aimAngle, turn);
     this.recoil = calm ? 0 : Math.max(0, this.recoil - deltaMs / 160);
 
-    const kick = this.recoil * this.recoil;
+    const swinging = this.stats.weaponId === 'sword' && this.recoil > 0;
+    const kick = swinging ? 0 : this.recoil * this.recoil;
     const radius = this.orbitRadius - kick * 8;
+    const turnProgress = 1 - this.recoil;
+    const armAngle = swinging
+      ? lerpAngle(this.swingAim + swordHalfArc(this.stats) * Math.sin(Math.PI * (turnProgress * 1.5 - 0.5)),
+        this.displayedAim, turnProgress ** 4)
+      : this.displayedAim;
     this.arm.setPosition(
-      this.sprite.x + Math.cos(this.displayedAim) * radius,
-      this.sprite.y + Math.sin(this.displayedAim) * radius
+      this.sprite.x + Math.cos(armAngle) * radius,
+      this.sprite.y + Math.sin(armAngle) * radius
     );
-    this.arm.setRotation(this.displayedAim);
+    this.arm.setRotation(armAngle);
     this.arm.setDisplaySize(this.armWidth, this.armHeight);
-    this.arm.setDepth(Math.sin(this.displayedAim) >= 0.12 ? 21 : 19);
+    this.arm.setDepth(Math.sin(armAngle) >= 0.12 ? 21 : 19);
   }
 
   private updateAnimation(direction: Vector2Like): void {

@@ -1,7 +1,7 @@
 import { ABILITIES, ABILITY_IDS, ABILITY_NAMES, MAX_ABILITY_RANK, awakeningTier, isAscended, isAwakened, tierName } from '../config/abilities';
 import { BALANCE } from '../config/balance';
 import { BOSS_ABILITY_IDS, BOSS_ABILITY_NAMES, MAX_BOSS_RANK, bossPower, isBossAbility } from '../config/bossAbilities';
-import { TREASURES, getTreasure } from '../config/treasures';
+import { ALL_TREASURES, getTreasure } from '../config/treasures';
 import { displayDamage } from '../config/combatDisplay';
 import { PROJECTILE_DAMAGE_UPGRADE, WEAPON_STAT_UPGRADES } from '../config/weapons';
 import type { AbilityId, PlayerStats, UpgradeDefinition, UpgradeId } from './types';
@@ -44,8 +44,8 @@ export function upgradeBenefit(id: UpgradeId, stats: PlayerStats): string {
     case 'acorn-shower': return `${displayDamage(ABILITIES.acorn.damage[rank])} damage · ${ABILITIES.acorn.radius[rank]} radius`;
     case 'barkskin-ward': return `${ABILITIES.ward.rechargeMs[rank] / 1000}s shield recharge`;
     case 'woodland-magnet': return `${ABILITIES.magnet.cooldownMs[rank] / 1000}s interval · ${ABILITIES.magnet.range[rank]} range`;
-    case 'projectile-damage': return `${Number(displayDamage(stats.projectileDamage).toFixed(2))} damage per shot`;
-    case 'fire-rate': return `${(stats.weaponCooldownMs / 1000).toFixed(2)}s between shots`;
+    case 'projectile-damage': return `${Number(displayDamage(stats.projectileDamage).toFixed(2))} damage per ${stats.weaponId === 'sword' ? 'swing' : 'shot'}`;
+    case 'fire-rate': return `${(stats.weaponCooldownMs / 1000).toFixed(2)}s between ${stats.weaponId === 'sword' ? 'swings' : 'shots'}`;
     case 'projectile-count': return `${stats.projectileCount} shots per volley`;
     case 'max-health': return `${stats.maxHealth} max health · Regen ${stats.heartRegen} HP/5s`;
     case 'move-speed': return `${Number(stats.speed.toFixed(2))} movement speed`;
@@ -153,7 +153,7 @@ export function upgradeSummary(choice: UpgradeDefinition, stats: PlayerStats): s
   }
 }
 export function ownedUpgrades(stats: PlayerStats): UpgradeId[] {
-  const treasureIds = TREASURES.map(treasure => treasure.id);
+  const treasureIds = ALL_TREASURES.map(treasure => treasure.id);
   return [...ABILITY_IDS, ...treasureIds, ...BOSS_ABILITY_IDS, ...Object.keys(STAT_NAMES) as UpgradeId[]]
     .filter(id => upgradeRank(id, stats) > 0);
 }

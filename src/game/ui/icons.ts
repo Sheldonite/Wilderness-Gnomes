@@ -19,6 +19,7 @@ const paths: Record<string, string> = {
   leaf: '<path d="M27 5C11 3 4 11 7 21c9 5 19-2 20-16Z"/><path d="m5 28 17-17M11 22v-8m5 3h7"/>',
   spell: '<path d="m19 3-12 16h9l-3 10 13-17h-9Z"/>',
   crossbow: '<path d="M4 16h18m-6-8 8 8-8 8"/><path d="M22 8v16M6 12v8"/><path d="M4 16h8"/>',
+  sword: '<path d="M13 16 22 6l7-3-3 7-10 10M14 18 25 7M9 14l9 9m-7-6-7 7 4 4 7-7"/>',
   bolt: '<path d="m6 16 22-6-8 6 8 6Z"/><path d="M4 12v8l6-4Z"/>',
   clock: '<circle cx="16" cy="17" r="11"/><path d="M16 10v8l5 3M12 2h8"/>',
   boot: '<path d="M10 4h12l-3 14 7 4v6H5v-8l5-3Z"/><path d="M11 9h7m-8 5h7M5 24h21"/>',
@@ -57,5 +58,6 @@ export const UPGRADE_ICONS: Record<UpgradeId, string> = {
   'max-health': 'heart', 'projectile-count': 'split',
   'ribbon-sweep': 'ribbon', 'inspiring-shout': 'shout', 'dizzying-flurry': 'spin',
   'pocket-scarecrow': 'roots', 'honeycomb-jar': 'lantern', 'traveling-marionette': 'ribbon',
-  'mothkeepers-pin': 'firefly', 'borrowed-herd-banner': 'shout', 'autumn-hourglass': 'clock'
+  'mothkeepers-pin': 'firefly', 'borrowed-herd-banner': 'shout', 'autumn-hourglass': 'clock',
+  'briar-reach': 'sword', 'wide-cut': 'spin', 'riposte': 'dash'
 };

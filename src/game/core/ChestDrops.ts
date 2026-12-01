@@ -1,8 +1,8 @@
 import { BALANCE } from '../config/balance';
-import { TREASURES, type TreasureId } from '../config/treasures';
+import { getTreasure, SWORD_TREASURES, TREASURES, type TreasureId } from '../config/treasures';
 import type { GameManager } from './GameManager';
 import type { SceneryNavigation } from './SceneryNavigation';
-import type { Vector2Like } from './types';
+import type { Vector2Like, WeaponId } from './types';
 import { distanceSq } from '../utils/math';
 
 export type ChestCarrier = 'elite' | 'featured-hedgehog';
@@ -79,26 +79,31 @@ export class ChestDrops {
     }
   }
 
-  collectNearby(player: Vector2Like, game: GameManager, owned: Partial<Record<TreasureId, number>> = {}): ChestDrop | undefined {
+  collectNearby(player: Vector2Like, game: GameManager,
+    owned: Partial<Record<TreasureId, number>> = game.playerStats.upgradeCounts): ChestDrop | undefined {
     if (game.state !== 'Playing') return;
     const index = this.chests.findIndex(chest => distanceSq(chest.position, player) <= BALANCE.chest.collectRange ** 2 &&
       this.navigation.clear(player, chest.position, BALANCE.player.radius));
     if (index < 0 || !game.openChestUpgrade(this.chests[index].kind)) return;
     const [chest] = this.chests.splice(index, 1);
+    const weaponId = game.playerStats.weaponId;
     if (chest.treasure) {
-      if (owned[chest.treasure]) delete chest.treasure;
+      const requiredWeapon = getTreasure(chest.treasure)?.weaponId;
+      if (owned[chest.treasure] || (requiredWeapon && requiredWeapon !== weaponId)) delete chest.treasure;
     } else if (chest.kind === 'chest') {
-      const treasure = this.rollTreasure(owned);
+      const treasure = this.rollTreasure(owned, weaponId);
       if (treasure) chest.treasure = treasure;
     }
     return chest;
   }
 
-  private rollTreasure(owned: Partial<Record<TreasureId, number>>): TreasureId | undefined {
+  private rollTreasure(owned: Partial<Record<TreasureId, number>>, weaponId: WeaponId): TreasureId | undefined {
     const roll = this.random();
     const drop = TREASURE_DROPS.find(entry => roll < entry.upperBound);
-    if (!drop) return undefined;
-    const available = drop.pool.filter(treasure => !owned[treasure.id]);
+    const available = drop?.pool.filter(treasure => !owned[treasure.id]) ?? [];
+    if (!available.length && weaponId === 'sword') {
+      available.push(...SWORD_TREASURES.filter(treasure => !owned[treasure.id]));
+    }
     if (!available.length) return undefined;
     const fresh = available.filter(treasure => treasure.id !== this.lastTreasure);
     const candidates = fresh.length ? fresh : available;

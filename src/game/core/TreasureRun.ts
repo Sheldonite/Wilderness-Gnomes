@@ -74,6 +74,7 @@ export class TreasureRun {
       case 'mothkeepers-pin': return this.mothReleased ? 'Detour spent' : 'Open an elite chest';
       case 'borrowed-herd-banner': return cooldown(this.herdReadyAt - now, 'Herd ready on dash');
       case 'autumn-hourglass': return this.rewindReady ? 'Rewind ready' : 'Rewind spent';
+      default: return '';
     }
   }
 }

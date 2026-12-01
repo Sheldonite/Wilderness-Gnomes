@@ -43,7 +43,8 @@ const UPGRADE_PIXEL_ICONS = [
 ];
 
 function upgradePixelIcon(name: string): string {
-  const index = Math.max(0, UPGRADE_PIXEL_ICONS.indexOf(name));
+  const index = UPGRADE_PIXEL_ICONS.indexOf(name);
+  if (index < 0) return `<span class="upgrade-vector-icon">${icon(name)}</span>`;
   return `<span class="upgrade-pixel-icon" aria-hidden="true" style="--icon-index:${index}"></span>`;
 }
 
@@ -849,7 +850,8 @@ export class UIManager {
       if (harvestVisible) {
         const pct = Math.round(harvestBonus * 100);
         this.harvestPill.innerHTML = `${icon('leaf')}<span>Harvest</span><small>+${pct}%</small>`;
-        this.harvestPill.setAttribute('aria-label', `Harvest Wind: +${pct}% projectile damage`);
+        const damage = this.gameManager.playerStats.weaponId === 'sword' ? 'sword' : 'projectile';
+        this.harvestPill.setAttribute('aria-label', `Harvest Wind: +${pct}% ${damage} damage`);
       }
     }
 

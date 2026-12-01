@@ -29,6 +29,7 @@ function loadWithPhaserMocks(extraGlobals = {}) {
     const g = {
       clear: () => g,
       setDepth: () => g,
+      setPosition: () => g,
       lineStyle: () => g,
       fillStyle: () => g,
       fillCircle: () => g,
@@ -37,7 +38,10 @@ function loadWithPhaserMocks(extraGlobals = {}) {
       fillTriangle: () => g,
       lineBetween: () => g,
       beginPath: () => g,
+      moveTo: () => g,
       arc: () => g,
+      closePath: () => g,
+      fillPath: () => g,
       strokePath: () => g,
       destroy: noop
     };
@@ -58,6 +62,7 @@ function loadWithPhaserMocks(extraGlobals = {}) {
   };
 
   const scene = {
+    tweens: { add: noop },
     events: {
       emit(event, ...args) {
         emittedEvents.push({ event, args });
@@ -202,14 +207,16 @@ function makeEnemy(id, x, y, hp = 500, radius = 16) {
   };
 }
 
-test('new weapon configs boomerang & lantern and storybook textures load cleanly', () => {
-  assert.deepEqual(WEAPON_IDS, ['spell', 'crossbow', 'boomerang', 'lantern']);
+test('shop weapon configs and storybook textures load cleanly', () => {
+  assert.deepEqual(WEAPON_IDS, ['spell', 'crossbow', 'boomerang', 'lantern', 'sword']);
   assert.equal(getWeapon('boomerang').name, 'Timber Boomerang');
   assert.equal(getWeapon('boomerang').behavior, 'boomerang');
   assert.equal(getWeapon('boomerang').texture, 'boomerang-blade');
   assert.equal(getWeapon('lantern').name, "Will-o'-Wisp Lantern");
   assert.equal(getWeapon('lantern').behavior, 'lantern');
   assert.equal(getWeapon('lantern').texture, 'lantern-orb');
+  assert.equal(getWeapon('sword').name, 'Briarblade Sword');
+  assert.equal(getWeapon('sword').behavior, 'sword');
   assert.equal(getWeapon('unknown').id, 'spell');
 
   const { load, scene, createdTextures } = loadWithPhaserMocks();
@@ -217,6 +224,7 @@ test('new weapon configs boomerang & lantern and storybook textures load cleanly
   createStorybookTextures(scene);
   assert.ok(createdTextures.has('boomerang-blade'));
   assert.ok(createdTextures.has('lantern-orb'));
+  assert.ok(createdTextures.has('briarblade-sword'));
 });
 
 test('WeaponSystem supports manualAim override, auto-aim default, Nick power, and shrine frenzy', () => {
@@ -246,6 +254,42 @@ test('WeaponSystem supports manualAim override, auto-aim default, Nick power, an
   assert.equal(projectiles.length, 3);
   ws.update(700, { x: 0, y: 0 }, gm.playerStats, enemies, projectiles); // 700ms >= 680ms fires shot #4!
   assert.equal(projectiles.length, 4);
+});
+
+test('sword cleaves nearby foes and its treasures extend the sweep and empower one swing after a dash', () => {
+  const { load, scene, emittedEvents } = loadWithPhaserMocks();
+  const { WeaponSystem } = load('src/game/systems/WeaponSystem.ts');
+  const gm = new GameManager('sword', undefined, 'sheldon');
+  const weapon = new WeaponSystem(scene);
+  const player = { x: 0, y: 0 };
+  const front = makeEnemy(1, 45, 0, 1000, 5);
+  const side = makeEnemy(2, 44, 31, 1000, 5);
+  const distant = makeEnemy(3, 118, 0, 1000, 5);
+  const flank = makeEnemy(4, 22, 65, 1000, 5);
+  const rear = makeEnemy(5, -45, 0, 1000, 5);
+  const enemies = [front, side, distant, flank, rear];
+  const projectiles = [];
+  const resolver = new CombatResolver(() => undefined);
+  const damage = gm.playerStats.projectileDamage * BALANCE.combat.damageMultiplier;
+  const swing = (deltaMs, targets = enemies) => weapon.update(
+    deltaMs, player, gm.playerStats, targets, projectiles, undefined, undefined, resolver.damage);
+
+  swing(400, [distant]);
+  assert.equal(weapon.consumeShot(), false);
+  swing(0);
+  assert.equal(weapon.consumeShot(), true);
+  assert.deepEqual(enemies.map(enemy => enemy.hits), [1, 1, 0, 0, 0]);
+  assert.equal(front.hp, 1000 - damage);
+  assert.equal(projectiles.length, 0);
+  assert.ok(emittedEvents.some(event => event.event === 'audio:play' && event.args[0] === 'shot-sword'));
+
+  Object.assign(gm.playerStats.upgradeCounts, { 'briar-reach': 1, 'wide-cut': 1, riposte: 1 });
+  weapon.onDash(gm.playerStats);
+  swing(gm.playerStats.weaponCooldownMs);
+  assert.deepEqual(enemies.map(enemy => enemy.hits), [2, 2, 1, 1, 0]);
+  assert.equal(front.hp, 1000 - damage * 2.75);
+  swing(gm.playerStats.weaponCooldownMs);
+  assert.equal(front.hp, 1000 - damage * 3.75);
 });
 
 test('boomerang arcs out, returns to moving playerAnchor, and strikes an enemy on both passes', () => {

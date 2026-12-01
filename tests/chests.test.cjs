@@ -4,6 +4,7 @@ const { ChestDrops } = require('../artifacts/ability-tests/game/core/ChestDrops.
 const { getTreasure } = require('../artifacts/ability-tests/game/config/treasures.js');
 const { GameManager, xpThreshold } = require('../artifacts/ability-tests/game/core/GameManager.js');
 const { SceneryNavigation } = require('../artifacts/ability-tests/game/core/SceneryNavigation.js');
+const { ownedUpgrades } = require('../artifacts/ability-tests/game/core/UpgradeProgress.js');
 const { UpgradeSystem } = require('../artifacts/ability-tests/game/systems/UpgradeSystem.js');
 const origin = { x: 1600, y: 1600 };
 const ground = new SceneryNavigation(false);
@@ -128,6 +129,44 @@ test('a treasure is one of the three normal chest choices, survives reroll, and 
   assert.equal(playerStats.upgradeCounts[treasureId], 1);
   assert.equal(upgrades.getChoices(playerStats, treasureId).length, 3);
   assert.ok(upgrades.getChoices(playerStats, treasureId).every(choice => !getTreasure(choice.id)));
+});
+
+test('ordinary chests offer unowned sword treasures to Briarblade wielders', () => {
+  const sword = new GameManager('sword');
+  const spell = new GameManager('spell');
+  const drops = new ChestDrops(ground, () => .99);
+  const upgrades = new UpgradeSystem(() => .5);
+  const acquired = new Set();
+
+  for (let i = 0; i < 3; i++) {
+    drops.addChest(origin, 'elite');
+    const { treasure } = drops.collectNearby(origin, sword);
+    assert.ok(treasure && !acquired.has(treasure));
+    assert.equal(getTreasure(treasure).weaponId, 'sword');
+    assert.equal(upgrades.getChoices(sword.playerStats).some(choice => choice.id === treasure), false);
+    assert.equal(upgrades.getChoices(spell.playerStats, treasure).some(choice => choice.id === treasure), false);
+
+    const choices = upgrades.getChoices(sword.playerStats, treasure);
+    const rerolled = upgrades.getChoices(sword.playerStats, treasure);
+    assert.equal(choices.length, 3);
+    const original = choices.find(choice => choice.id === treasure);
+    const offer = rerolled.find(choice => choice.id === treasure);
+    assert.ok(original && offer);
+    upgrades.applyUpgrade(offer, spell.playerStats);
+    assert.equal(spell.playerStats.upgradeCounts[treasure], undefined);
+    upgrades.applyUpgrade(offer, sword.playerStats);
+    upgrades.applyUpgrade(original, sword.playerStats);
+    assert.equal(sword.playerStats.upgradeCounts[treasure], 1);
+    assert.ok(ownedUpgrades(sword.playerStats).includes(treasure));
+    acquired.add(treasure);
+    sword.resumeAfterUpgrade();
+  }
+
+  assert.deepEqual(acquired, new Set(['briar-reach', 'wide-cut', 'riposte']));
+  drops.addChest(origin, 'elite');
+  assert.equal(drops.collectNearby(origin, sword).treasure, undefined);
+  drops.addChest(origin, 'elite');
+  assert.equal(drops.collectNearby(origin, spell).treasure, undefined);
 });
 
 test('a boss treasure fills one relic choice and is still offered when the relics are maxed', () => {

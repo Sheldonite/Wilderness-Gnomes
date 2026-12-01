@@ -1,5 +1,8 @@
+import type { WeaponId } from '../core/types';
+
 export type TreasureId = 'pocket-scarecrow' | 'honeycomb-jar' | 'traveling-marionette'
-  | 'mothkeepers-pin' | 'borrowed-herd-banner' | 'autumn-hourglass';
+  | 'mothkeepers-pin' | 'borrowed-herd-banner' | 'autumn-hourglass'
+  | 'briar-reach' | 'wide-cut' | 'riposte';
 export type TreasureRarity = 'rare' | 'epic' | 'legendary';
 
 export interface TreasureDefinition {
@@ -8,6 +11,7 @@ export interface TreasureDefinition {
   rarity: TreasureRarity;
   description: string;
   hint: string;
+  weaponId?: WeaponId;
 }
 
 export const TREASURE_EFFECTS = {
@@ -17,6 +21,12 @@ export const TREASURE_EFFECTS = {
   moth: { heal: 25, gold: 5 },
   herd: { cooldownMs: 30_000, durationMs: 820, speed: 650, halfWidth: 75, damage: 80, damagePerLevel: 4 },
   hourglass: { rewindMs: 3_000, healthFraction: .25, recoveryMs: 500 }
+} as const;
+
+export const SWORD_TREASURE_EFFECTS = {
+  briarReach: 32,
+  wideCutDegrees: 55,
+  riposteDamageMultiplier: 1.75
 } as const;
 
 export const TREASURES: readonly TreasureDefinition[] = [
@@ -40,6 +50,20 @@ export const TREASURES: readonly TreasureDefinition[] = [
     hint: 'A very rare find in ordinary chests. You can also earn it by dodging two dives and defeating King Frankie.' }
 ];
 
+export const SWORD_TREASURES: readonly TreasureDefinition[] = [
+  { id: 'briar-reach', name: 'Briar Reach', rarity: 'rare', weaponId: 'sword',
+    description: `Sword swings reach ${SWORD_TREASURE_EFFECTS.briarReach} pixels farther.`,
+    hint: 'Found in ordinary treasure chests while wielding the Briarblade Sword.' },
+  { id: 'wide-cut', name: 'Wide Cut', rarity: 'rare', weaponId: 'sword',
+    description: `Sword swings sweep through a ${SWORD_TREASURE_EFFECTS.wideCutDegrees}° wider arc.`,
+    hint: 'Found in ordinary treasure chests while wielding the Briarblade Sword.' },
+  { id: 'riposte', name: 'Riposte', rarity: 'rare', weaponId: 'sword',
+    description: `After a dash, your next sword swing deals ${Math.round((SWORD_TREASURE_EFFECTS.riposteDamageMultiplier - 1) * 100)}% extra damage.`,
+    hint: 'Found in ordinary treasure chests while wielding the Briarblade Sword.' }
+];
+
+export const ALL_TREASURES: readonly TreasureDefinition[] = [...TREASURES, ...SWORD_TREASURES];
+
 export function getTreasure(id: string): TreasureDefinition | undefined {
-  return TREASURES.find(treasure => treasure.id === id);
+  return ALL_TREASURES.find(treasure => treasure.id === id);
 }

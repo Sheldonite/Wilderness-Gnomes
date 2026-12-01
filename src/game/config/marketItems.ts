@@ -11,7 +11,7 @@ export type MarketItemId =
   | 'splitshot-charm'
   | 'mooncat-bell' | 'midnight-collar' | 'frankie-whistle' | 'tobias-lure'
   | 'clover-charm' | 'wayfinder-stone'
-  | 'unlock-crossbow' | 'unlock-boomerang' | 'unlock-lantern'
+  | 'unlock-crossbow' | 'unlock-boomerang' | 'unlock-lantern' | 'unlock-sword'
   | 'unlock-hailey' | 'unlock-sheldon' | 'unlock-ron'
   | CosmeticId;
 
@@ -48,7 +48,7 @@ export interface MarketItem {
   effect: string;
   prices: readonly number[];
   maxRank: number;
-  icon: 'blade' | 'gear' | 'peach' | 'flask' | 'boots' | 'cloak' | 'charm' | 'bell' | 'parcel';
+  icon: 'blade' | 'sword' | 'gear' | 'peach' | 'flask' | 'boots' | 'cloak' | 'charm' | 'bell' | 'parcel';
   accent: number;
 }
 
@@ -77,6 +77,7 @@ export const MARKET_ITEMS: readonly MarketItem[] = [
   { id: 'unlock-crossbow', vendorId: 'forge', kind: 'weapon', name: 'Heartwood Crossbow', description: 'A new arm for any wanderer. Bolts pierce through enemies.', effect: 'Permanent weapon unlock.', prices: [15], maxRank: 1, icon: 'blade', accent: 0xef9d64 },
   { id: 'unlock-boomerang', vendorId: 'forge', kind: 'weapon', name: 'Timber Boomerang', description: 'A carved hickory arc that sweeps through packs and curves back to your hand.', effect: 'Permanent weapon unlock.', prices: [20], maxRank: 1, icon: 'blade', accent: 0xd8a862 },
   { id: 'unlock-lantern', vendorId: 'forge', kind: 'weapon', name: "Will-o'-Wisp Lantern", description: 'A warm woodland lantern launching embers that burst on impact.', effect: 'Permanent weapon unlock.', prices: [25], maxRank: 1, icon: 'charm', accent: 0xffb864 },
+  { id: 'unlock-sword', vendorId: 'forge', kind: 'weapon', name: 'Briarblade Sword', description: 'A leaf-shaped blade that sweeps through nearby foes.', effect: 'Treasure chests can reveal sword-only upgrades.', prices: [30], maxRank: 1, icon: 'sword', accent: 0x8ec9a2 },
   { id: 'honey-glow', vendorId: 'outfitter', kind: 'cosmetic', cosmeticSlot: 'aura', name: 'Honey Glow', description: 'A warm golden halo with little dancing sparks.', effect: 'Aura slot · Visual only. Stacks with trail & buddy.', prices: [5], maxRank: 1, icon: 'charm', accent: 0xf6ce73 },
   { id: 'violet-glow', vendorId: 'outfitter', kind: 'cosmetic', cosmeticSlot: 'aura', name: 'Violet Glow', description: 'A lavender halo with soft woodland sparkles.', effect: 'Aura slot · Visual only. Stacks with trail & buddy.', prices: [5], maxRank: 1, icon: 'charm', accent: 0xc4a0ef },
   { id: 'glitter-trail', vendorId: 'outfitter', kind: 'cosmetic', cosmeticSlot: 'trail', name: 'Glitter Trail', description: 'Leave a twinkling trail of gold, pink and lilac as you walk.', effect: 'Trail slot · Visual only. Stacks with aura & buddy.', prices: [5], maxRank: 1, icon: 'charm', accent: 0xf3b5e6 },
@@ -92,7 +93,7 @@ export const MARKET_ITEMS: readonly MarketItem[] = [
     description: 'Tiny courthouse gears keep every shot ticking along.',
     effect: 'Shortens starting attack cooldown.', track: { bonusPer25Levels: 5 }, icon: 'gear', accent: 0xe1bd72
   },
-  { id: 'splitshot-charm', vendorId: 'forge', name: 'Splitshot Charm', description: 'Two little shooting stars share one lucky silver chain.', effect: '+1 starting projectile. One special purchase.', prices: [20], maxRank: 1, icon: 'charm', accent: 0xe3c0fc },
+  { id: 'splitshot-charm', vendorId: 'forge', name: 'Splitshot Charm', description: 'Two little shooting stars share one lucky silver chain.', effect: '+1 starting projectile for ranged weapons.', prices: [20], maxRank: 1, icon: 'charm', accent: 0xe3c0fc },
   {
     ...MARKET_TRACK_STOCK, id: 'peach-heart', vendorId: 'apothecary', name: 'Peach Heart',
     description: 'June\'s orchard preserves put a little sunshine in your heart.',
@@ -200,6 +201,7 @@ export function marketItemBenefit(id: string, ownedRank: number): string {
     case 'unlock-crossbow': return rank ? 'Crossbow available to equip here' : 'Crossbow locked';
     case 'unlock-boomerang': return rank ? 'Timber Boomerang available to equip here' : 'Timber Boomerang locked';
     case 'unlock-lantern': return rank ? "Will-o'-Wisp Lantern available to equip here" : "Will-o'-Wisp Lantern locked";
+    case 'unlock-sword': return rank ? 'Briarblade Sword available to equip here' : 'Briarblade Sword locked';
     case 'unlock-sheldon': return 'Sheldon is on the home screen';
     case 'unlock-ron': return 'Ron is on the home screen';
     case 'unlock-hailey': return 'Hailey is on the home screen';
@@ -213,7 +215,7 @@ export function marketItemBenefit(id: string, ownedRank: number): string {
     case 'springwater-flask': return `Heal ${bonus} health every 5 seconds`;
     case 'trail-boots': return `+${bonus}% movement speed`;
     case 'quilted-cloak': return `${bonus}% less damage taken`;
-    case 'splitshot-charm': return `+${rank} starting projectile`;
+    case 'splitshot-charm': return `+${rank} starting projectile for ranged weapons`;
     case 'clover-charm': return `+${rank} upgrade reroll${rank === 1 ? '' : 's'} per run`;
     case 'wayfinder-stone': return `+${rank * 20}% magnet radius, +${rank * 5}% chest luck`;
     case 'mooncat-bell': return `+${bonus}% Mystery pounce damage`;

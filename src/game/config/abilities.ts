@@ -123,7 +123,8 @@ export function describeAwakening(id: AbilityId, rank: number, weaponId: WeaponI
     case 'barkskin-ward': { const b = c.ward.bark[t];
       return `${name}: the ward holds ${b.leaves} leaves, each blocking one hit, regrowing one every ${c.ward.rechargeMs[rank] / 1000}s. When the last leaf falls, a burst deals ${displayDamage(b.burstDamage)} damage to every foe within ${b.burstRange} pixels, throws them back and roots them for ${b.rootMs / 1000}s.`; }
     case 'woodland-magnet': { const h = c.magnet.harvest[t];
-      return `${name}: a constant wind draws every crystal within ${c.magnet.range[rank]} pixels to you. Each crystal adds ${h.bonusPerCrystal * 100}% projectile damage for ${h.durationMs / 1000}s, up to ${pct(h.maxBonus)}%${h.healPerCrystal ? `, and heals ${h.healPerCrystal}` : ''}.`; }
+      const damage = weaponId === 'sword' ? 'sword' : 'projectile';
+      return `${name}: a constant wind draws every crystal within ${c.magnet.range[rank]} pixels to you. Each crystal adds ${h.bonusPerCrystal * 100}% ${damage} damage for ${h.durationMs / 1000}s, up to ${pct(h.maxBonus)}%${h.healPerCrystal ? `, and heals ${h.healPerCrystal}` : ''}.`; }
     case 'ribbon-sweep': { const y = c.ribbon.cyclone[t];
       return `${name}: the ribbon whirls the whole way around you, out to ${y.range} pixels for ${displayDamage(c.ribbon.damage[rank])} damage, hurling foes back ${c.ribbon.knockback[rank]} pixels. A trailing echo strikes again ${y.echoMs / 1000}s later for ${pct(y.echoDamage)}% damage.`; }
     case 'inspiring-shout': { const a = c.shout.anthem[t];

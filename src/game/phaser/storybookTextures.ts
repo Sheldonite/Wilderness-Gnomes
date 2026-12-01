@@ -163,4 +163,28 @@ export function createStorybookTextures(scene: Phaser.Scene): void {
     c.arc(33, 29, 1.8, 0, Math.PI * 2);
     c.fill();
   });
+  texture('briarblade-sword', 64, (c) => {
+    c.lineJoin = 'round';
+    c.lineWidth = 2.5;
+    c.strokeStyle = '#263930';
+    c.fillStyle = '#a4c7aa';
+    c.beginPath(); c.moveTo(20, 26); c.quadraticCurveTo(44, 17, 61, 32);
+    c.quadraticCurveTo(44, 47, 20, 38); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#ecf2cd';
+    c.beginPath(); c.moveTo(21, 27); c.quadraticCurveTo(43, 20, 58, 32);
+    c.lineTo(21, 32); c.closePath(); c.fill();
+    c.strokeStyle = '#688d74';
+    c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(29, 32); c.lineTo(56, 32); c.stroke();
+    c.fillStyle = '#634936';
+    c.fillRect(5, 29, 15, 6);
+    c.fillStyle = '#ab8053';
+    for (const x of [7, 11, 15]) c.fillRect(x, 29, 2, 6);
+    c.strokeStyle = '#503a24';
+    c.lineWidth = 2;
+    c.fillStyle = '#d3aa60';
+    c.beginPath(); c.moveTo(23, 24); c.lineTo(17, 28); c.lineTo(17, 36);
+    c.lineTo(23, 40); c.lineTo(21, 32); c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); c.arc(5, 32, 3.2, 0, Math.PI * 2); c.fill(); c.stroke();
+  });
 }

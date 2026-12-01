@@ -40,6 +40,9 @@
   image-rendering: pixelated;
 }
 
+.upgrade-vector-icon { display: block; width: 28px; height: 28px; color: var(--card-accent); }
+.upgrade-vector-icon svg { display: block; width: 100%; height: 100%; }
+
 .upgrade-header {
   position: relative;
   display: grid;

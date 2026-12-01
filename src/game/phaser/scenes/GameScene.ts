@@ -52,13 +52,13 @@ import { DamageNumberSystem } from '../../systems/DamageNumberSystem';
 import { CompassSystem, type CompassTarget } from '../../systems/CompassSystem';
 import { AbilitySystem } from '../../systems/AbilitySystem';
 import { audioSystem } from '../../systems/AudioSystem';
-import { CombatResolver, type CombatTarget } from '../../core/CombatResolver';
+import { CombatResolver, type CombatTarget, type DealDamage } from '../../core/CombatResolver';
 import { isAbility } from '../../core/UpgradeProgress';
 import { ABILITY_IDS, AWAKENING_RANK } from '../../config/abilities';
 import { MYSTERY_SPRITE_KEY } from '../../config/companionSprite';
 import { MIDNIGHT_SPRITE_KEY } from '../../config/midnightSprite';
 import { FRANKIE_PORTRAIT_KEY } from '../../config/frankieSprite';
-import type { AbilityId, AbilityRank, DamageSourceId, UpgradeDefinition } from '../../core/types';
+import type { AbilityId, AbilityRank, UpgradeDefinition } from '../../core/types';
 
 const BOSS_MUSIC_PREFETCH_MS = 15_000;
 
@@ -118,8 +118,9 @@ export class GameScene extends Phaser.Scene {
   private gameOverDisplayed = false;
   private finishedRunSettlement?: RunSettlementResult | null;
   private readonly handleEscape = () => this.handleEscapePressed();
-  private readonly handleTreasureDash = (position: Vector2Like, direction: Vector2Like) => {
+  private readonly handleDash = (position: Vector2Like, direction: Vector2Like) => {
     this.treasures.dash(this.gameManager.elapsedMs, position, direction);
+    this.weaponSystem.onDash(this.gameManager.playerStats);
   };
   private readonly handleSpaceDash = (event: KeyboardEvent) => {
     if (event.code !== 'Space' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -199,7 +200,6 @@ export class GameScene extends Phaser.Scene {
     this.gameManager = new GameManager(this.selectedWeaponId, activeProfile, this.selectedCharacter.id, new BossSchedule(firstBoss));
     this.scenerySystem = new ScenerySystem(this, this.practiceRun ? undefined : this.gameManager.runId);
     this.treasures = new TreasureSystem(this, this.scenerySystem.navigation, this.gameManager.playerStats);
-    this.events.on('presentation:dash', this.handleTreasureDash);
     const rawDamagePlayer = this.gameManager.damagePlayer.bind(this.gameManager);
     this.gameManager.damagePlayer = (amount, source) => {
       if (!this.finishingReviewRun && (this.player?.isDashing || this.gameManager.elapsedMs < this.rewindProtectionUntil)) return;
@@ -223,6 +223,7 @@ export class GameScene extends Phaser.Scene {
     this.enemySpawner = new EnemySpawner(this, this.scenerySystem.navigation);
     this.companionSystem = new CompanionSystem(this, this.gameManager.playerStats, this.scenerySystem.navigation);
     this.weaponSystem = new WeaponSystem(this);
+    this.events.on('presentation:dash', this.handleDash);
     this.upgradeSystem = new UpgradeSystem();
     this.collisionSystem = new CollisionSystem();
     this.cameraController = new CameraController(this.cameras.main);
@@ -889,6 +890,9 @@ export class GameScene extends Phaser.Scene {
     }
     if (this.gameManager.state !== 'Playing') return;
     this.updateManualAim();
+    const comboDamageMultiplier = this.gameManager.getComboDamageMultiplier();
+    const dealPlayerDamage: DealDamage = (target, amount, source) =>
+      this.combat.damage(target, amount * comboDamageMultiplier, source);
     const echoed = this.weaponSystem.update(
       deltaMs,
       this.player.position,
@@ -896,16 +900,14 @@ export class GameScene extends Phaser.Scene {
       this.enemies,
       this.projectiles,
       this.isManualAim ? this.getManualAimWorldPoint() : undefined,
-      this.treasures.run.echoReady ? this.companionSystem.positions[0] : undefined
+      this.treasures.run.echoReady ? this.companionSystem.positions[0] : undefined,
+      dealPlayerDamage
     );
     if (echoed) this.treasures.run.crystals = 0;
     this.player.setAim(this.manualAimEnabled ? this.manualAimAngle : this.weaponSystem.aimAngle);
-    if (this.weaponSystem.consumeShot()) this.player.kickArm();
+    if (this.weaponSystem.consumeShot()) this.player.kickArm(this.weaponSystem.aimAngle);
     this.player.presentArm(deltaMs);
 
-    const comboDamageMultiplier = this.gameManager.getComboDamageMultiplier();
-    const dealPlayerDamage = (target: CombatTarget, amount: number, source?: DamageSourceId) =>
-      this.combat.damage(target, amount * comboDamageMultiplier, source);
     this.abilities.update(deltaMs, this.player.position, this.enemies, this.xpOrbs, dealPlayerDamage);
     this.bossPowers.update(deltaMs, this.gameManager, this.player.position, this.enemies, dealPlayerDamage);
     for (const enemy of this.enemies) {
@@ -1583,7 +1585,7 @@ export class GameScene extends Phaser.Scene {
     window.removeEventListener('keydown', this.handleSpaceDash);
     this.input.keyboard?.off('keydown-F10', this.finishReviewRun);
     this.input.off('pointerdown', this.handlePointerDown);
-    this.events.off('presentation:dash', this.handleTreasureDash);
+    this.events.off('presentation:dash', this.handleDash);
     for (const notice of this.floatingNotices) {
       notice.text.destroy();
     }

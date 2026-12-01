@@ -23,7 +23,7 @@ export type AbilityRank = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
 export type BossAbilityId = 'crownfire' | 'stormcall' | 'phoenix-heart';
 export type UpgradeSource = 'level' | 'chest' | 'boss';
 export type AbilityRanks = Record<AbilityId, AbilityRank>;
-export type WeaponId = 'spell' | 'crossbow' | 'boomerang' | 'lantern';
+export type WeaponId = 'spell' | 'crossbow' | 'boomerang' | 'lantern' | 'sword';
 export type DamageSourceId = 'weapon' | 'companion' | 'traveling-marionette' | 'borrowed-herd-banner' | AbilityId | BossAbilityId;
 
 export interface DamageBreakdownEntry {

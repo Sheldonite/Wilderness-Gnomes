@@ -3,7 +3,7 @@ import { mountDesktopUpdates } from '../../../desktop/updates';
 import { PLAYER_CHARACTERS, type PlayerCharacterId } from '../../config/playerCharacters';
 import { COMPANION_NAMES } from '../../config/companions';
 import { COSMETIC_SLOTS, getMarketItem, type MarketVendorId } from '../../config/marketItems';
-import { WEAPONS, type WeaponDefinition } from '../../config/weapons';
+import { WEAPONS, WEAPON_IDS } from '../../config/weapons';
 import { createAudioSettings } from '../../ui/AudioSettings';
 import { icon } from '../../ui/icons';
 import { showSpriteReview } from '../../ui/SpriteReview';
@@ -22,18 +22,6 @@ const CHARACTER_ORDER: readonly PlayerCharacterId[] = ['wizard', 'hailey', 'shel
 const PORTRAITS: Record<PlayerCharacterId, string> = {
   wizard: nickPortrait, hailey: haileyPortrait, sheldon: sheldonPortrait, ron: ronPortrait
 };
-
-const FALLBACK_WEAPONS: Record<AnyWeaponId, { name: string; icon: string }> = {
-  spell: { name: 'Spell Charm', icon: 'spell' },
-  crossbow: { name: 'Heartwood Crossbow', icon: 'crossbow' },
-  boomerang: { name: 'Timber Boomerang', icon: 'spin' },
-  lantern: { name: "Will-o'-Wisp Lantern", icon: 'firefly' }
-};
-
-function weaponDisplay(id: AnyWeaponId): { name: string; icon: string } {
-  const def = (WEAPONS as Record<string, WeaponDefinition | undefined>)[id];
-  return def ? { name: def.name, icon: def.icon } : (FALLBACK_WEAPONS[id] ?? { name: id, icon: 'spell' });
-}
 
 function soundSvg(muted: boolean): string {
   return muted
@@ -107,7 +95,7 @@ export class StartScene extends Phaser.Scene {
     this.soundMuted = audioSystem.isMuted();
     if (this.sound) this.sound.mute = this.soundMuted;
 
-    const equippedWeapon = weaponDisplay(this.selectedWeaponId);
+    const equippedWeapon = WEAPONS[this.selectedWeaponId];
     const equippedCosmetics = marketProgress.equippedCosmetics;
     const activeCosmeticNames = COSMETIC_SLOTS
       .map(slot => equippedCosmetics[slot])
@@ -159,7 +147,7 @@ export class StartScene extends Phaser.Scene {
           <p class="begin-hint">PRESS <kbd>SPACE</kbd> OR <kbd>ENTER</kbd> TO BEGIN</p>
         </section>
         <footer class="title-footer">
-          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to wander <i></i> Your arm fires on its own</span>
+          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to wander <i></i> Your weapon attacks on its own</span>
           <span class="mystery-hint">${icon('paw')} Your companion levels up with you through level 10.</span>
         </footer>
         <div class="title-pollen" aria-hidden="true">${'<i></i>'.repeat(12)}</div>
@@ -256,10 +244,9 @@ export class StartScene extends Phaser.Scene {
     const review = this.reviewActive ? new URLSearchParams(location.search) : null;
     const reviewCharacter = review?.get('character');
     const reviewWeapon = review?.get('weapon');
-    const validWeapons: readonly AnyWeaponId[] = ['spell', 'crossbow', 'boomerang', 'lantern'];
     const sceneData = {
       characterId: review?.get('review') === 'ron' ? 'ron' : ['sheldon', 'hailey', 'ron'].includes(reviewCharacter ?? '') ? reviewCharacter! : this.selectedCharacterId,
-      weaponId: validWeapons.includes(reviewWeapon as AnyWeaponId) ? (reviewWeapon as AnyWeaponId) : this.selectedWeaponId,
+      weaponId: WEAPON_IDS.find(id => id === reviewWeapon) ?? this.selectedWeaponId,
       skipReview: !this.reviewActive
     };
     this.scene.start('BootScene', { target: 'GameScene', sceneData });

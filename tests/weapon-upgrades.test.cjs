@@ -75,7 +75,7 @@ test('both weapons offer and apply every ability rank, companion, stat, and boss
   }
 });
 
-test('switching across all 4 weapons never leaks another weapon upgrade title, summary, or description', () => {
+test('switching weapons never leaks another weapon upgrade title, summary, or description', () => {
   const upgrades = new UpgradeSystem();
   const expectedByWeapon = {
     spell: {
@@ -101,6 +101,11 @@ test('switching across all 4 weapons never leaks another weapon upgrade title, s
       damageSummary: '+16 wisp damage, +12 splash damage.',
       countSummary: '+1 wisp per cast (up to 4 picks).',
       forbidden: /Sharper Spell|Quicker Hex|Split Charm|Honed Quarrels|Swift String|Twin Quarrels|Seasoned Edge|Quick Wrist|Twin Arcs|Crossbow|quarrel|Boomerang/i
+    },
+    sword: {
+      titles: ['Honed Blade', 'Quick Draw'],
+      damageSummary: '+16 slash damage.',
+      forbidden: /Spell|Hex|Quarrel|Bolt|Boomerang|Lantern|Wisp|Projectile|Shot|Volley/i
     }
   };
 
@@ -110,7 +115,9 @@ test('switching across all 4 weapons never leaks another weapon upgrade title, s
     const review = upgrades.getReviewChoices(stats);
     const spec = expectedByWeapon[weapon];
 
-    for (const id of ['projectile-damage', 'fire-rate', 'projectile-count']) {
+    const statIds = ['projectile-damage', 'fire-rate'];
+    if (weapon !== 'sword') statIds.push('projectile-count');
+    for (const id of statIds) {
       const choice = available.find(c => c.id === id);
       assert.ok(choice, `${weapon}: missing ${id}`);
       assert.equal(choice.title, upgradeName(id, stats));
@@ -124,17 +131,23 @@ test('switching across all 4 weapons never leaks another weapon upgrade title, s
     const dmgChoice = available.find(c => c.id === 'projectile-damage');
     const countChoice = available.find(c => c.id === 'projectile-count');
     assert.equal(upgradeSummary(dmgChoice, stats), spec.damageSummary);
-    assert.equal(upgradeSummary(countChoice, stats), spec.countSummary);
+    if (weapon === 'sword') {
+      assert.equal(countChoice, undefined);
+      assert.ok(available.every(choice => choice.id !== 'ricochet-charm'));
+      assert.match(upgradePreview(dmgChoice, stats).after, /damage per swing/);
+    } else {
+      assert.equal(upgradeSummary(countChoice, stats), spec.countSummary);
+      assert.doesNotMatch(describeAbility('ricochet-charm', 1, weapon), spec.forbidden);
+    }
 
     const reviewDamage = review.find(c => c.id === 'projectile-damage');
     assert.equal(reviewDamage.title, upgradeName('projectile-damage', stats));
     assert.doesNotMatch(reviewDamage.title, spec.forbidden);
 
-    const ricochetDesc = describeAbility('ricochet-charm', 1, weapon);
-    assert.doesNotMatch(ricochetDesc, spec.forbidden);
   }
 
   assert.equal(WEAPON_STAT_UPGRADES.crossbow['projectile-damage'].icon, 'bolt');
   assert.equal(WEAPON_STAT_UPGRADES.boomerang['projectile-damage'].icon, 'boomerang');
   assert.equal(WEAPON_STAT_UPGRADES.lantern['projectile-damage'].icon, 'lantern');
+  assert.equal(WEAPON_STAT_UPGRADES.sword['projectile-damage'].icon, 'sword');
 });

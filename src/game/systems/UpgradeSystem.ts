@@ -49,7 +49,8 @@ export class UpgradeSystem {
       id: 'projectile-count',
       title: 'Split Charm',
       description: `+1 projectile per volley (up to ${BALANCE.leveling.maxSplitPicks} picks)`,
-      isAvailable: (stats) => (stats.upgradeCounts['projectile-count'] ?? 0) < BALANCE.leveling.maxSplitPicks,
+      isAvailable: (stats) => stats.weaponId !== 'sword' &&
+        (stats.upgradeCounts['projectile-count'] ?? 0) < BALANCE.leveling.maxSplitPicks,
       apply: (stats) => {
         stats.projectileCount += 1;
       }
@@ -103,15 +104,16 @@ export class UpgradeSystem {
   }
 
   getAvailable(stats: PlayerStats): UpgradeDefinition[] {
-    const abilities = ABILITY_IDS.filter(id => stats.abilityRanks[id] < MAX_ABILITY_RANK &&
-      rankUnlocked(stats.abilityRanks[id] + 1, stats.level) && abilityAllowed(id, stats.characterId)).map(id => {
+    const canRank = (id: AbilityId, s: PlayerStats) => (id !== 'ricochet-charm' || s.weaponId !== 'sword') &&
+      s.abilityRanks[id] < MAX_ABILITY_RANK && rankUnlocked(s.abilityRanks[id] + 1, s.level) && abilityAllowed(id, s.characterId);
+    const abilities = ABILITY_IDS.filter(id => canRank(id, stats)).map(id => {
       const rank = (stats.abilityRanks[id] + 1) as AbilityRank;
       const tier = rank === AWAKENING_RANK || rank === ASCENSION_RANK ? tierName(id, rank) : undefined;
       return {
         id, rank, title: tier ? `${ABILITY_NAMES[id]}: ${tier}` : ABILITY_NAMES[id],
         description: describeAbility(id, rank, stats.weaponId),
         category: rank === 1 ? 'NEW ABILITY' : rank === AWAKENING_RANK ? 'AWAKENING' : rank === ASCENSION_RANK ? 'ASCENSION' : `RANK ${rank} OF ${MAX_ABILITY_RANK}`,
-        isAvailable: (s: PlayerStats) => s.abilityRanks[id] === rank - 1 && rankUnlocked(rank, s.level) && abilityAllowed(id, s.characterId),
+        isAvailable: (s: PlayerStats) => s.abilityRanks[id] === rank - 1 && canRank(id, s),
         apply: (s: PlayerStats) => { s.abilityRanks[id] = rank; }
       };
     });
@@ -146,13 +148,16 @@ export class UpgradeSystem {
 
   private treasureChoice(stats: PlayerStats, id?: TreasureId): UpgradeDefinition | undefined {
     const treasure = id && getTreasure(id);
-    if (!treasure || stats.upgradeCounts[treasure.id]) return undefined;
+    if (!treasure) return undefined;
+    const isAvailable = (s: PlayerStats) => !s.upgradeCounts[treasure.id] &&
+      (!treasure.weaponId || s.weaponId === treasure.weaponId);
+    if (!isAvailable(stats)) return undefined;
     return {
       id: treasure.id,
       title: treasure.name,
       category: `${treasure.rarity.toUpperCase()} TREASURE`,
       description: treasure.description,
-      isAvailable: s => !s.upgradeCounts[treasure.id],
+      isAvailable,
       // Treasure effects read the acquisition recorded by applyUpgrade.
       apply: () => {}
     };

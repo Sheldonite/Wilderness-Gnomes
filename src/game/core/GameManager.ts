@@ -92,7 +92,7 @@ export class GameManager {
       speed: BALANCE.player.speed * bonuses.speedMultiplier * passive.speedMultiplier,
       projectileDamage: arm.projectileDamage * bonuses.damageMultiplier,
       weaponCooldownMs: arm.cooldownMs * bonuses.cooldownMultiplier,
-      projectileCount: arm.projectileCount + bonuses.extraProjectiles,
+      projectileCount: arm.projectileCount + (arm.behavior === 'sword' ? 0 : bonuses.extraProjectiles),
       harvestBonus: 0,
       characterId,
       companionId,

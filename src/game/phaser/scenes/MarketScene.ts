@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { marketItemPreview } from '../../market/MarketItemPreview';
-import { WEAPONS, type WeaponDefinition } from '../../config/weapons';
+import { WEAPONS, WEAPON_IDS } from '../../config/weapons';
 import { CosmeticGlow } from '../../market/CosmeticGlow';
 import {
   COSMETIC_SLOTS,
@@ -23,8 +23,8 @@ import {
   type MarketVendorId
 } from '../../config/marketItems';
 import { getPlayerCharacter, type PlayerCharacterDefinition } from '../../config/playerCharacters';
-import { TREASURES, type TreasureId } from '../../config/treasures';
-import { MarketProgress, marketProgress, type AnyWeaponId } from '../../core/MarketProgress';
+import { ALL_TREASURES, type TreasureId } from '../../config/treasures';
+import { MarketProgress, marketProgress, WEAPON_UNLOCKS, type AnyWeaponId } from '../../core/MarketProgress';
 import { audioSystem } from '../../systems/AudioSystem';
 import type { Vector2Like } from '../../core/types';
 import { MarketWorld } from '../../market/MarketWorld';
@@ -33,22 +33,8 @@ import { icon, UPGRADE_ICONS } from '../../ui/icons';
 
 const WIDTH = 1536, HEIGHT = 1024;
 
-const WEAPON_BY_MARKET_ITEM: Partial<Record<MarketItemId, AnyWeaponId>> = {
-  'unlock-crossbow': 'crossbow',
-  'unlock-boomerang': 'boomerang',
-  'unlock-lantern': 'lantern'
-};
-
-const FALLBACK_WEAPON_NAMES: Record<AnyWeaponId, string> = {
-  spell: 'Spell Charm',
-  crossbow: 'Heartwood Crossbow',
-  boomerang: 'Timber Boomerang',
-  lantern: "Will-o'-Wisp Lantern"
-};
-
-function weaponLabel(id: AnyWeaponId): string {
-  const weapon = (WEAPONS as Record<string, WeaponDefinition | undefined>)[id];
-  return weapon?.name ?? FALLBACK_WEAPON_NAMES[id] ?? id;
+function weaponForMarketItem(id: MarketItemId): AnyWeaponId | undefined {
+  return WEAPON_IDS.find(weaponId => WEAPON_UNLOCKS[weaponId] === id);
 }
 
 function renderUpgradeTrack(item: MarketItem, rank: number, wallet: number, currency: MarketCurrency, receipt: string): string {
@@ -97,10 +83,10 @@ function renderTreasureJournal(discoveredIds: readonly TreasureId[], open: boole
   return `<details class="market-treasure-journal" ${open ? 'open' : ''}>
     <summary>
       ${icon('chest')}
-      <span><strong>Treasure Journal</strong><small>${discovered.size} of ${TREASURES.length} discovered</small></span>
+      <span><strong>Treasure Journal</strong><small>${discovered.size} of ${ALL_TREASURES.length} discovered</small></span>
     </summary>
     <ul class="market-treasure-entries" aria-label="Treasure discoveries">
-      ${TREASURES.map(treasure => {
+      ${ALL_TREASURES.map(treasure => {
         const found = discovered.has(treasure.id);
         return `<li class="market-treasure-entry ${found ? 'is-discovered' : ''}" data-rarity="${treasure.rarity}">
           <div class="market-treasure-medallion">${icon(UPGRADE_ICONS[treasure.id])}</div>
@@ -341,7 +327,7 @@ export class MarketScene extends Phaser.Scene {
       const affordable=!full&&wallet>=price;
       const cosmetic=item.kind==='cosmetic';
       const slot=cosmetic?(item.cosmeticSlot??getCosmeticSlot(item.id)):null;
-      const weaponTarget=item.kind==='weapon'?WEAPON_BY_MARKET_ITEM[item.id]:undefined;
+      const weaponTarget=item.kind==='weapon'?weaponForMarketItem(item.id):undefined;
       const equipped=slot?profile.equippedCosmetics[slot]===item.id:Boolean(weaponTarget&&this.weaponId===weaponTarget);
       const currencyIcon=icon(currency==='rocks'?'rock':'gold');
       const unitLabel=currency==='rocks'?(price===1?'rock':'rocks'):'gold';
@@ -379,7 +365,7 @@ export class MarketScene extends Phaser.Scene {
       if(this.progress.equipWeapon(id)) {
         audioSystem.play('upgrade-pick');
         this.weaponId=id;
-        this.status=`${weaponLabel(id)} equipped for your next adventure.`;
+        this.status=`${WEAPONS[id].name} equipped for your next adventure.`;
         if(this.progress.storageStatus!=='ready') this.status+=' Saved for this preview or session.';
       } else {
         audioSystem.play('ui-click');
@@ -408,7 +394,7 @@ export class MarketScene extends Phaser.Scene {
       const result=this.progress.purchase(boughtId, quote);
       if (result.status==='purchased') {
         audioSystem.play('upgrade-pick');
-        const weaponTarget = item.kind==='weapon' ? WEAPON_BY_MARKET_ITEM[item.id] : undefined;
+        const weaponTarget = item.kind==='weapon' ? weaponForMarketItem(item.id) : undefined;
         if (weaponTarget && this.progress.equipWeapon(weaponTarget)) {
           this.weaponId = weaponTarget;
         }
@@ -416,7 +402,7 @@ export class MarketScene extends Phaser.Scene {
           const reached = result.rank === item.maxRank ? 'mastered at level' : result.rank % MARKET_MILESTONE_INTERVAL === 0 ? 'reached milestone level' : 'reached level';
           this.status = `${item.name} ${reached} ${result.rank}. ${marketItemBenefit(item.id, result.rank)}.`;
         } else {
-          this.status=`${item.name} is yours. ${ weaponTarget ? `${weaponLabel(weaponTarget)} equipped for your next adventure.` : `${marketItemBenefit(item.id,result.rank)}.` }${item.kind==='cosmetic'?' Equip it here to wear it.':''}`;
+          this.status=`${item.name} is yours. ${ weaponTarget ? `${WEAPONS[weaponTarget].name} equipped for your next adventure.` : `${marketItemBenefit(item.id,result.rank)}.` }${item.kind==='cosmetic'?' Equip it here to wear it.':''}`;
         }
         if (!result.saved) this.status += ' Saved for this preview or session.';
       } else {

@@ -14,6 +14,7 @@ export type SoundId =
   | 'shot-crossbow'
   | 'shot-boomerang'
   | 'shot-lantern'
+  | 'shot-sword'
   | 'xp'
   | 'level'
   | 'awakening'
@@ -36,6 +37,7 @@ export const SOUND_IDS: readonly SoundId[] = Object.freeze([
   'shot-crossbow',
   'shot-boomerang',
   'shot-lantern',
+  'shot-sword',
   'xp',
   'level',
   'awakening',
@@ -210,7 +212,8 @@ const DEFAULT_COOLDOWN_MS: Partial<Record<SoundId, number>> = {
   'shot-spell': 35,
   'shot-crossbow': 35,
   'shot-boomerang': 35,
-  'shot-lantern': 35
+  'shot-lantern': 35,
+  'shot-sword': 35
 };
 
 const MUSIC_PATTERNS: Record<Exclude<MusicMode, 'silent'>, MusicPattern> = {
@@ -960,6 +963,11 @@ export class AudioSystem {
       case 'shot-lantern':
         this.playTone(ctx, dest, { wave: 'sine', freq: p(410), freqEnd: p(165), attackSec: 0.003, durationSec: 0.085, gain: v(0.16), pan });
         this.playTone(ctx, dest, { wave: 'triangle', freq: p(980), freqEnd: p(1420), delaySec: 0.01, attackSec: 0.002, durationSec: 0.045, gain: v(0.07), filterType: 'highpass', filterFreq: 650, pan });
+        return true;
+
+      case 'shot-sword':
+        this.playNoiseBurst(ctx, dest, { attackSec: 0.008, durationSec: 0.13, gain: v(0.18), filterType: 'bandpass', filterFreq: p(2200), filterFreqEnd: p(720), filterQ: 1.2, fallbackFreq: p(520), fallbackFreqEnd: p(240), pan });
+        this.playTone(ctx, dest, { wave: 'triangle', freq: p(720), freqEnd: p(410), attackSec: 0.003, durationSec: 0.08, gain: v(0.075), pan });
         return true;
 
       case 'xp': {

@@ -3,6 +3,7 @@ import type { MarketItem } from '../config/marketItems';
 const wares: Record<MarketItem['icon'], string> = {
   parcel: '<path d="m6 10 25-5 11 8v23l-25 6L6 32Zm0 0 11 9 25-6M17 19v23M18 8l11 8v7M15 38v7h-5m23-7v7h5"/><circle cx="24" cy="26" r="1"/><circle cx="35" cy="24" r="1"/><path d="M26 31q4 4 8-2"/>',
   blade: '<path d="m13 28 12-12 7-3 11-11-3 11-13 13-7 2M9 24l15 15M5 39l9-9 5 5-9 9Z"/>',
+  sword: '<path d="M19 25c3-8 10-15 24-21-5 14-12 21-20 25l-4-4Z" fill="#d7ebd7"/><path d="M21 27 39 8m-13 15 2-6m1 3 6-2M13 22l13 13M16 26 5 37l6 6 11-11m-9-2 5 5m-9-1 5 5"/>',
   gear: '<path d="m18 3 2 6 8 0 2-6 7 4-3 6 4 7 7 0v8l-7 1-4 7 3 5-7 4-3-6h-7l-3 6-7-4 3-5-4-7-6-1v-8l6-1 4-7-3-5Z"/><circle cx="24" cy="24" r="8"/>',
   peach: '<path d="M24 14C10 4 0 17 8 32c4 9 11 14 16 11 5 3 14-4 18-13 5-13-5-22-18-16Zm0 0c-6 8 1 20 0 29M24 14V5c7-6 15-3 14 0-4 5-9 7-14 5"/>',
   flask: '<path d="M18 4h12m-10 0v13L9 34c-4 7 1 10 6 10h19c6 0 7-5 4-10L28 17V4M14 30c9-6 13 5 21 0"/><path d="m20 12 8 0"/><circle cx="20" cy="34" r="2"/>',

@@ -11,7 +11,7 @@ import {
 } from '../config/marketItems';
 import { getTreasure, type TreasureId } from '../config/treasures';
 
-export type AnyWeaponId = WeaponId | 'boomerang' | 'lantern';
+export type AnyWeaponId = WeaponId;
 
 export const MARKET_STORAGE_KEY = 'wilderness-gnomes-market-v1';
 export const MARKET_CORRUPT_BACKUP_KEY = `${MARKET_STORAGE_KEY}-corrupt-backup`;
@@ -49,7 +49,8 @@ export const WEAPON_UNLOCKS: Record<AnyWeaponId, MarketItemId | null> = {
   spell: null,
   crossbow: 'unlock-crossbow',
   boomerang: 'unlock-boomerang',
-  lantern: 'unlock-lantern'
+  lantern: 'unlock-lantern',
+  sword: 'unlock-sword'
 };
 
 export function emptyEquippedCosmetics(): EquippedCosmetics {

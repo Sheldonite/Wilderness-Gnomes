@@ -8,13 +8,25 @@ export const PROJECTILE_DAMAGE_UPGRADE = 8;
 const LANTERN_SPLASH_DAMAGE_RATIO = 0.75;
 const weaponDamageUpgrade = displayDamage(PROJECTILE_DAMAGE_UPGRADE);
 
-export interface WeaponDefinition {
+interface WeaponBase {
   id: WeaponId;
   name: string;
   description: string;
   shortTrait: string;
   key: string;
   icon: string;
+  cooldownMs: number;
+  projectileDamage: number;
+  projectileCount: number;
+  trailColor: number;
+  overlayTexture?: string;
+  overlayOrigin?: { x: number; y: number };
+  overlayWidth?: number;
+  orbitRadius?: number;
+}
+
+export interface ProjectileWeaponDefinition extends WeaponBase {
+  id: Exclude<WeaponId, 'sword'>;
   extraTargetMode: ExtraTargetMode;
   extraTargetRetention: number;
   baseExtraTargets: number;
@@ -22,27 +34,28 @@ export interface WeaponDefinition {
   boomerangRange?: number;
   splashRadius?: number;
   splashDamageRatio?: number;
-  cooldownMs: number;
   projectileSpeed: number;
-  projectileDamage: number;
   projectileLifetimeMs: number;
   projectileRadius: number;
-  projectileCount: number;
   spreadRadians: number;
   texture: string;
   displaySize: number;
-  trailColor: number;
   armTexture?: string;
-  overlayTexture?: string;
-  overlayOrigin?: { x: number; y: number };
-  overlayWidth?: number;
-  orbitRadius?: number;
   muzzleOffset?: number;
 }
 
-export const WEAPON_IDS: WeaponId[] = ['spell', 'crossbow', 'boomerang', 'lantern'];
+export interface SwordWeaponDefinition extends WeaponBase {
+  id: 'sword';
+  behavior: 'sword';
+  reach: number;
+  arcDegrees: number;
+}
 
-export const WEAPONS: Record<WeaponId, WeaponDefinition> = {
+export type WeaponDefinition = ProjectileWeaponDefinition | SwordWeaponDefinition;
+
+export const WEAPON_IDS: WeaponId[] = ['spell', 'crossbow', 'boomerang', 'lantern', 'sword'];
+
+export const WEAPONS: Record<ProjectileWeaponDefinition['id'], ProjectileWeaponDefinition> & { sword: SwordWeaponDefinition } = {
   spell: {
     id: 'spell',
     name: 'Spell Charm',
@@ -137,6 +150,25 @@ export const WEAPONS: Record<WeaponId, WeaponDefinition> = {
     texture: 'lantern-orb',
     displaySize: 32,
     trailColor: 0xffb347
+  },
+  sword: {
+    id: 'sword',
+    name: 'Briarblade Sword',
+    description: 'A leaf-shaped blade that sweeps through nearby foes.',
+    shortTrait: 'close-range cleave',
+    key: '7',
+    icon: 'sword',
+    behavior: 'sword',
+    reach: 94,
+    arcDegrees: 105,
+    cooldownMs: 780,
+    projectileDamage: 32,
+    projectileCount: 1,
+    trailColor: 0xcef395,
+    overlayTexture: 'briarblade-sword',
+    overlayOrigin: { x: 0.22, y: 0.5 },
+    overlayWidth: 59,
+    orbitRadius: 25
   }
 };
 
@@ -172,5 +204,9 @@ export const WEAPON_STAT_UPGRADES: Partial<Record<WeaponId, Partial<Record<strin
     },
     'fire-rate': { title: 'Fanned Flame', description: 'Cast 15% faster', icon: 'clock' },
     'projectile-count': { title: 'Lantern Swarm', description: '+1 wisp per cast (up to 4 picks)', icon: 'split' }
+  },
+  sword: {
+    'projectile-damage': { title: 'Honed Blade', description: `+${weaponDamageUpgrade} slash damage`, icon: 'sword' },
+    'fire-rate': { title: 'Quick Draw', description: 'Swing 15% faster', icon: 'clock' }
   }
 };

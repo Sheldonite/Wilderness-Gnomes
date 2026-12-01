@@ -299,8 +299,8 @@ test('temporary save failure can recover without losing session purchases or dup
 test('market has four distinct trades with priced and described inventory', () => {
   assert.equal(MARKET_VENDORS.length, 4);
   assert.equal(new Set(MARKET_VENDORS.map(vendor => vendor.id)).size, 4);
-  assert.equal(MARKET_ITEMS.length, 24);
-  assert.equal(new Set(MARKET_ITEMS.map(item => item.id)).size, 24);
+  assert.equal(MARKET_ITEMS.length, 25);
+  assert.equal(new Set(MARKET_ITEMS.map(item => item.id)).size, MARKET_ITEMS.length);
   for (const vendor of MARKET_VENDORS) assert.ok(MARKET_ITEMS.some(item => item.vendorId === vendor.id));
   for (const item of MARKET_ITEMS) {
     assert.ok(item.name && item.description && item.effect && item.icon);
@@ -792,39 +792,31 @@ test('Wren charms and rock curios compute bounded marketBonuses', () => {
   assert.ok(Math.abs(clamped.midnightDamageMultiplier - 1.6) < 1e-9);
 });
 
-test('Forge unlocks boomerang and lantern cleanly while legacy saves keep only spell and crossbow', () => {
-  const storage = memoryStorage(fundedProfile(50));
+test('Forge unlocks the boomerang, lantern and sword while legacy saves keep spell and crossbow', () => {
+  const storage = memoryStorage(fundedProfile(80));
   const market = new MarketProgress(storage);
-  assert.equal(market.weaponUnlocked('spell'), true);
-  assert.equal(market.weaponUnlocked('boomerang'), false);
-  assert.equal(market.weaponUnlocked('lantern'), false);
-  assert.equal(market.equipWeapon('boomerang'), false);
-  assert.equal(market.equipWeapon('lantern'), false);
-
-  const boom = market.purchase('unlock-boomerang');
-  assert.equal(boom.status, 'purchased');
-  assert.equal(boom.cost, 20);
-  assert.equal(boom.balance, 30);
-  assert.equal(market.weaponUnlocked('boomerang'), true);
-  assert.equal(market.equipWeapon('boomerang'), true);
-
-  const lant = market.purchase('unlock-lantern');
-  assert.equal(lant.status, 'purchased');
-  assert.equal(lant.cost, 25);
-  assert.equal(lant.balance, 5);
-  assert.equal(market.weaponUnlocked('lantern'), true);
-  assert.equal(market.equipWeapon('lantern'), true);
-
-  const reloaded = new MarketProgress(storage);
-  assert.equal(reloaded.equippedWeapon, 'lantern');
-  assert.equal(reloaded.weaponUnlocked('boomerang'), true);
-  assert.equal(reloaded.weaponUnlocked('lantern'), true);
-
-  assert.equal(parseMarketProfile(JSON.stringify({ ...emptyMarketProfile(), equippedWeapon: 'boomerang' })), null);
-  assert.equal(parseMarketProfile(JSON.stringify({ ...emptyMarketProfile(), equippedWeapon: 'lantern' })), null);
-
   const legacy = new MarketProgress(memoryStorage({ version: 1, gold: 10, ranks: {}, settledRuns: [] }));
+  assert.equal(market.weaponUnlocked('spell'), true);
   assert.equal(legacy.weaponUnlocked('crossbow'), true);
-  assert.equal(legacy.weaponUnlocked('boomerang'), false);
-  assert.equal(legacy.weaponUnlocked('lantern'), false);
+
+  for (const [weapon, cost, balance] of [['boomerang', 20, 60], ['lantern', 25, 35], ['sword', 30, 5]]) {
+    const itemId = `unlock-${weapon}`;
+    assert.equal(legacy.weaponUnlocked(weapon), false);
+    assert.equal(market.weaponUnlocked(weapon), false);
+    assert.equal(market.equipWeapon(weapon), false);
+    assert.equal(parseMarketProfile(JSON.stringify({ ...emptyMarketProfile(), equippedWeapon: weapon })), null);
+
+    const purchase = market.purchase(itemId);
+    assert.equal(purchase.status, 'purchased');
+    assert.equal(purchase.cost, cost);
+    assert.equal(purchase.balance, balance);
+    assert.equal(market.weaponUnlocked(weapon), true);
+    assert.equal(market.equipWeapon(weapon), true);
+    assert.equal(market.purchase(itemId).status, 'max-rank');
+
+    const reloaded = new MarketProgress(storage);
+    assert.equal(reloaded.equippedWeapon, weapon);
+    assert.equal(reloaded.weaponUnlocked(weapon), true);
+    assert.equal(reloaded.profile.gold, balance);
+  }
 });
