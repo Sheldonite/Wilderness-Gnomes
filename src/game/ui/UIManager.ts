@@ -561,7 +561,8 @@ export class UIManager {
   /** Every boss is down: keep wandering for more gold, or take the win home. */
   showVictory(onContinue: () => void, onFinish: () => void): void {
     const list = this.createOverlay('Victory!', 'Oven, Wonky, King Frankie and King Rumbles have all fallen.', 'THE WOODS ARE SAFE', 'star', 'pause-panel');
-    list.innerHTML = '<p class="pause-instruction">Head home a hero, or keep wandering. The woods only grow wilder, and every level past 20 is worth more gold.</p>';
+    const { enemyDamageMultiplier, bossDamageMultiplier } = BALANCE.encore;
+    list.innerHTML = `<p class="pause-instruction">Keep wandering and enemies hit for ${enemyDamageMultiplier}× damage, with bosses hitting for ${bossDamageMultiplier}×. Every level past 20 is worth more gold.</p>`;
     this.addButton(list, 'Keep wandering', onContinue, true);
     this.addButton(list, 'Head home victorious', onFinish, false);
     this.focusFirst();

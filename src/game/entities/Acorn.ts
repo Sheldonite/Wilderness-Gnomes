@@ -3,10 +3,19 @@ import { BALANCE } from '../config/balance';
 import { LOOK } from '../config/presentation';
 import type { Vector2Like } from '../core/types';
 
+interface AcornOptions {
+  damage?: number;
+  tint?: number;
+  look?: { texture: string; size: number };
+  fromBoss?: boolean;
+}
+
 /** An acorn thrown by a grey squirrel (or a boss's shard or feather). Flies straight, spins, and hurts the player on contact. */
 export class Acorn {
   readonly radius = BALANCE.rangedEnemy.acornRadius;
   readonly sprite: Phaser.GameObjects.Sprite;
+  readonly damage: number;
+  readonly damageSource: 'direct' | 'boss-direct';
   isDead = false;
   private ageMs = 0;
 
@@ -15,10 +24,11 @@ export class Acorn {
     x: number,
     y: number,
     private readonly velocity: Vector2Like,
-    readonly damage: number = BALANCE.rangedEnemy.acornDamage,
-    tint?: number,
-    look: { texture: string; size: number } = { texture: LOOK.texture.acorn, size: 18 }
+    options: AcornOptions = {}
   ) {
+    const { tint, look = { texture: LOOK.texture.acorn, size: 18 } } = options;
+    this.damage = options.damage ?? BALANCE.rangedEnemy.acornDamage;
+    this.damageSource = options.fromBoss ? 'boss-direct' : 'direct';
     this.sprite = scene.add.sprite(x, y, look.texture).setDisplaySize(look.size, look.size);
     if (tint !== undefined) this.sprite.setTint(tint);
     this.sprite.setDepth(LOOK.depth.spell);

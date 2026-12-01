@@ -410,6 +410,57 @@ test('one collision frame can only apply one body hit and direct damage still by
   assert.equal(game.playerStats.health, 73);
 });
 
+test('enemy contact and projectile damage scale after continuing from the victory screen', () => {
+  const { load, scene } = loadWithPhaserMocks();
+  const { CollisionSystem } = load('src/game/systems/CollisionSystem.ts');
+  const { Acorn } = load('src/game/entities/Acorn.ts');
+  const schedule = new BossSchedule('king');
+  const game = new GameManager(undefined, undefined, undefined, schedule);
+  const player = { position: { x: 0, y: 0 }, radius: 18 };
+  const collisions = new CollisionSystem();
+  const baseDamage = 4;
+
+  function assertHitDamage(game, multiplier, isBoss, projectile) {
+    const enemies = projectile ? [] : [
+      { ...makeEnemy(0, 0, 0), isBoss, contactDamage: baseDamage, lastContactDamageAt: -Infinity }
+    ];
+    const acorns = projectile ? [
+      new Acorn(scene, 0, 0, { x: 1, y: 0 }, { damage: baseDamage, fromBoss: isBoss })
+    ] : [];
+    game.update(BALANCE.player.contactInvulnerabilityMs);
+    const healthBefore = game.playerStats.health;
+    collisions.update(game.elapsedMs, player, game, enemies, [], [], () => {}, acorns);
+    assert.equal(healthBefore - game.playerStats.health, baseDamage * multiplier,
+      `${isBoss ? 'boss' : 'regular enemy'} ${projectile ? 'projectile' : 'contact'} damage`);
+  }
+
+  game.update(BOSS_WAIT_MS);
+  assert.equal(schedule.startDue(game.elapsedMs)?.id, 'king');
+  for (const isBoss of [false, true]) {
+    assertHitDamage(game, 1, isBoss, false);
+    assertHitDamage(game, 1, isBoss, true);
+  }
+
+  assert.equal(schedule.defeat('king', game.elapsedMs), true);
+  game.victorious = true;
+  game.pause();
+  game.resume();
+  assertHitDamage(game, 1, false, false);
+  assertHitDamage(game, 1, true, true);
+
+  game.pause('victory');
+  game.resume();
+  assertHitDamage(game, 2, false, false);
+  game.update(BOSS_WAIT_MS);
+  assert.equal(schedule.startDue(game.elapsedMs)?.id, 'oven');
+  for (const isBoss of [false, true]) {
+    assertHitDamage(game, isBoss ? 3 : 2, isBoss, false);
+    assertHitDamage(game, isBoss ? 3 : 2, isBoss, true);
+  }
+
+  assertHitDamage(new GameManager(), 1, false, false);
+});
+
 test('results record vulnerability-adjusted health loss and exclude overkill', () => {
   const game = new GameManager();
   const resolver = new CombatResolver(() => undefined, (amount, source) => game.recordDamage(source, amount));

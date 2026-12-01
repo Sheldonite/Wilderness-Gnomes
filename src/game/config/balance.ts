@@ -27,6 +27,7 @@ export const BALANCE = {
   enemyXp: { brown: 8, grey: 10, scout: 10, hedgehog: 16, fawn: 8, doe: 14, buck: 30, armadillo: 35, buzzard: 26 },
   /** Bosses shrug off shoves and pulls, and are never slowed below this multiplier. */
   boss: { slowFloor: 0.7 },
+  encore: { enemyDamageMultiplier: 2, bossDamageMultiplier: 3 },
   elite: {
     firstMs: 45000,
     everyMs: 75000,

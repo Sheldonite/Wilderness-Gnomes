@@ -80,7 +80,7 @@ export class OvenBossSystem {
       player,
       playerRadius,
       fraction,
-      damage => this.game.damagePlayer(damage)
+      damage => this.game.damagePlayer(damage, 'boss-direct')
     );
 
     if (this.encounter.pendingAdds) {

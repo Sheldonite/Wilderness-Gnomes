@@ -64,7 +64,7 @@ export class CollisionSystem {
 
       if (timeMs - enemy.lastContactDamageAt >= BALANCE.enemy.contactDamageCooldownMs) {
         enemy.lastContactDamageAt = timeMs;
-        gameManager.damagePlayer(enemy.contactDamage, 'contact');
+        gameManager.damagePlayer(enemy.contactDamage, enemy.isBoss ? 'boss-contact' : 'contact');
         if (gameManager.state !== 'Playing') return;
       }
     }
@@ -76,7 +76,7 @@ export class CollisionSystem {
       const minDistance = player.radius + acorn.radius;
       if (distanceSq(player.position, acorn.position) > minDistance * minDistance) continue;
       acorn.isDead = true;
-      gameManager.damagePlayer(acorn.damage);
+      gameManager.damagePlayer(acorn.damage, acorn.damageSource);
       if (gameManager.state !== 'Playing') return;
     }
   }

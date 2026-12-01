@@ -181,7 +181,7 @@ export class GameScene extends Phaser.Scene {
     this.cosmetic = new CosmeticGlow(this);
     this.gameManager = new GameManager(this.selectedWeaponId, activeProfile, this.selectedCharacter.id, new BossSchedule(firstBoss));
     const rawDamagePlayer = this.gameManager.damagePlayer.bind(this.gameManager);
-    this.gameManager.damagePlayer = (amount: number, source: 'contact' | 'direct' = 'direct') => {
+    this.gameManager.damagePlayer = (amount, source) => {
       if (!this.finishingReviewRun && this.player?.isDashing) return;
       rawDamagePlayer(amount, source);
     };
@@ -263,8 +263,7 @@ export class GameScene extends Phaser.Scene {
               origin.x,
               origin.y - 16,
               { x: d.x * speed, y: d.y * speed },
-              SQUIRREL_CHIEF.contactDamage,
-              SQUIRREL_CHIEF.tint
+              { damage: SQUIRREL_CHIEF.contactDamage, tint: SQUIRREL_CHIEF.tint, fromBoss: true }
             )
           );
         }
@@ -275,18 +274,27 @@ export class GameScene extends Phaser.Scene {
       (damage, push, knockback) => this.knockPlayer(damage, push, knockback ?? STAG.chargeKnockback),
       (lanes, count) => this.runEvents.launchStampede(this.player.position, lanes, count, this.gameManager.level),
       (origin, directions) => {
-        for (const d of directions) this.acorns.push(new Acorn(this, origin.x, origin.y - 40, { x: d.x * STAG.volleySpeed, y: d.y * STAG.volleySpeed }, STAG.volleyDamage, STAG_LOOK.velvet));
+        for (const d of directions) this.acorns.push(new Acorn(this, origin.x, origin.y - 40,
+          { x: d.x * STAG.volleySpeed, y: d.y * STAG.volleySpeed },
+          { damage: STAG.volleyDamage, tint: STAG_LOOK.velvet, fromBoss: true }));
       });
     this.buzzard = new BuzzardBossSystem(this, this.gameManager, this.scenerySystem.navigation,
       (damage, push, knockback) => this.knockPlayer(damage, push, knockback),
       (origin, directions) => {
-        for (const d of directions) this.acorns.push(new Acorn(this, origin.x, origin.y - 50, { x: d.x * BUZZARD.featherSpeed, y: d.y * BUZZARD.featherSpeed },
-          BUZZARD.featherDamage, BUZZARD_LOOK.feather, { texture: LOOK.texture.feather, size: 26 }));
+        for (const d of directions) this.acorns.push(new Acorn(this, origin.x, origin.y - 50,
+          { x: d.x * BUZZARD.featherSpeed, y: d.y * BUZZARD.featherSpeed }, {
+            damage: BUZZARD.featherDamage,
+            tint: BUZZARD_LOOK.feather,
+            look: { texture: LOOK.texture.feather, size: 26 },
+            fromBoss: true
+          }));
       });
     this.king = new KingBossSystem(this, this.gameManager, this.scenerySystem.navigation,
       (damage, push, knockback) => this.knockPlayer(damage, push, knockback ?? KING.rollKnockback),
       (origin, directions) => {
-        for (const d of directions) this.acorns.push(new Acorn(this, origin.x, origin.y - 10, { x: d.x * KING.shardSpeed, y: d.y * KING.shardSpeed }, KING.shardDamage, 0xe8c070));
+        for (const d of directions) this.acorns.push(new Acorn(this, origin.x, origin.y - 10,
+          { x: d.x * KING.shardSpeed, y: d.y * KING.shardSpeed },
+          { damage: KING.shardDamage, tint: 0xe8c070, fromBoss: true }));
       }, summon);
 
     const hudRoot = document.getElementById('ui-root')!;
@@ -979,7 +987,7 @@ export class GameScene extends Phaser.Scene {
   /** Apply a boss hit and knockback in world space. */
   private knockPlayer(damage: number, push: Vector2Like, distance: number): void {
     if (this.player.isDashing) return;
-    this.gameManager.damagePlayer(damage);
+    this.gameManager.damagePlayer(damage, 'boss-direct');
     const { x, y } = this.player.position;
     this.player.sprite.setPosition(x + push.x * distance, y + push.y * distance);
   }
@@ -999,7 +1007,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private showVictory(): void {
-    this.gameManager.pause();
+    this.gameManager.pause('victory');
     this.pausedDisplayed = true;   // this overlay stands in for the pause menu
     this.uiManager.showVictory(
       () => this.resumeFromPause(),

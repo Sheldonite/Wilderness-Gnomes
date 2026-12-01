@@ -20,6 +20,8 @@ import { BossSchedule } from './BossSchedule';
 import { createRunId, marketBonuses, type MarketProfile } from './MarketProgress';
 import { WOODLAND_SHRINE_REWARD, type ShrineReward } from './RunEvents';
 
+type PlayerDamageSource = 'contact' | 'direct' | 'boss-contact' | 'boss-direct';
+
 /** XP needed to finish the given level: exponential early, then a fixed step per level. */
 export function xpThreshold(level: number): number {
   const { baseThreshold, thresholdGrowth, linearFromLevel, linearStepXp } = BALANCE.leveling;
@@ -36,6 +38,7 @@ export class GameManager {
   bossUpgradeAvailable = false;
   /** Set once the final boss falls; the run may continue as an encore. */
   victorious = false;
+  private encoreState: 'inactive' | 'offered' | 'active' = 'inactive';
   elapsedMs = 0;
   kills = 0;
   level = 1;
@@ -342,14 +345,16 @@ export class GameManager {
       .sort((a, b) => b.damage - a.damage);
   }
 
-  pause(): void {
+  pause(reason: 'menu' | 'victory' = 'menu'): void {
     if (this.state === 'Playing') {
       this.state = 'Paused';
+      if (reason === 'victory') this.encoreState = 'offered';
     }
   }
 
   resume(): void {
     if (this.state === 'Paused') {
+      if (this.encoreState === 'offered') this.encoreState = 'active';
       this.state = 'Playing';
     }
   }
@@ -365,14 +370,15 @@ export class GameManager {
     }
   }
 
-  damagePlayer(amount: number, source: 'contact' | 'direct' = 'direct'): void {
+  damagePlayer(amount: number, source: PlayerDamageSource = 'direct'): void {
     if (this.state !== 'Playing') {
       return;
     }
 
-    if (amount <= 0 || (source === 'contact' && this.elapsedMs < this.contactInvulnerableUntil)) return;
+    const isContact = source === 'contact' || source === 'boss-contact';
+    if (amount <= 0 || (isContact && this.elapsedMs < this.contactInvulnerableUntil)) return;
     const bark = this.bark;
-    if (source === 'contact' && bark) {
+    if (isContact && bark) {
       if (!this.barkGrown) { this.barkGrown = true; this.wardLeaves = bark.leaves; }
       if (this.elapsedMs < this.wardProtectedUntil) return;
       if (this.wardLeaves > 0) {
@@ -382,7 +388,7 @@ export class GameManager {
         if (this.wardLeaves === 0) this.barkBurstPending = true;
         return;
       }
-    } else if (source === 'contact' && this.playerStats.abilityRanks['barkskin-ward'] > 0) {
+    } else if (isContact && this.playerStats.abilityRanks['barkskin-ward'] > 0) {
       if (!this.wardWasUnlocked) { this.wardWasUnlocked = true; this.wardReadyAt = this.elapsedMs; }
       if (this.elapsedMs < this.wardProtectedUntil) return;
       if (this.elapsedMs >= this.wardReadyAt) {
@@ -391,8 +397,14 @@ export class GameManager {
         return;
       }
     }
+    let damage = amount * this.marketBonuses.damageTakenMultiplier;
+    if (this.encoreState === 'active') {
+      const fromBoss = source === 'boss-contact' || source === 'boss-direct';
+      const { bossDamageMultiplier, enemyDamageMultiplier } = BALANCE.encore;
+      damage *= fromBoss ? bossDamageMultiplier : enemyDamageMultiplier;
+    }
     const healthBefore = this.playerStats.health;
-    this.playerStats.health = Math.max(0, healthBefore - amount * this.marketBonuses.damageTakenMultiplier);
+    this.playerStats.health = Math.max(0, healthBefore - damage);
     if (this.playerStats.health < healthBefore) {
       this.contactInvulnerableUntil = this.elapsedMs + BALANCE.player.contactInvulnerabilityMs;
     }
