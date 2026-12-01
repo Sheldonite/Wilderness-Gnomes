@@ -6,7 +6,8 @@ import {
   soundPreferences,
   type SoundSettings
 } from '../core/SoundPreferences';
-import { RECORDED_CROSSFADE_MS, RecordedMusic, type MusicElement } from './RecordedMusic';
+import { createBufferedMusic } from './BufferedMusic';
+import { RECORDED_HANDOFF_MS, RecordedMusic, type MusicElement } from './RecordedMusic';
 
 export type SoundId =
   | 'shot-spell'
@@ -100,8 +101,9 @@ export interface BiquadFilterNodeLike extends AudioNodeLike {
 export interface AudioBufferSourceNodeLike extends AudioNodeLike {
   buffer: unknown;
   loop?: boolean;
+  loopEnd?: number;
   onended: ((event?: unknown) => void) | null;
-  start(when?: number): void;
+  start(when?: number, offset?: number): void;
   stop(when?: number): void;
 }
 
@@ -123,6 +125,7 @@ export interface AudioContextLike {
     getChannelData?(channel: number): Float32Array;
   };
   createBufferSource?(): AudioBufferSourceNodeLike;
+  decodeAudioData?(audioData: ArrayBuffer): Promise<AudioBuffer>;
   createStereoPanner?(): StereoPannerNodeLike;
 }
 
@@ -395,8 +398,9 @@ export class AudioSystem {
     this.resolveMusicTrack = options.resolveMusicTrack ?? recordedTrack;
     this.recorded = new RecordedMusic(
       options.createMusicElement ?? (url => typeof Audio === 'function' ? new Audio(url) : null),
-      () => this.stopMusicLoop(true, RECORDED_CROSSFADE_MS / 1000),
-      crossfade => this.maybeStartMusicLoop(crossfade)
+      () => this.stopMusicLoop(true, RECORDED_HANDOFF_MS / 1000),
+      crossfade => this.maybeStartMusicLoop(crossfade),
+      options.createMusicElement ? undefined : url => createBufferedMusic(this.ensureContext(), url)
     );
     this.recorded.setVolume(this.preferences.muted ? 0 : this.preferences.musicVolume * RECORDED_MUSIC_HEADROOM);
     this.unsubscribePreferences = this.preferences.subscribe(settings => {
@@ -786,7 +790,7 @@ export class AudioSystem {
     const now = Math.max(0, ctx.currentTime || 0);
     const crossfading = crossfadeFromRecording || this.fadingMusicTracks.size > 0;
     setParam(gain.gain, crossfading ? 0 : 1, now);
-    if (crossfading) linearRamp(gain.gain, 1, now + (crossfadeFromRecording ? RECORDED_CROSSFADE_MS / 1000 : MUSIC_CROSSFADE_SEC));
+    if (crossfading) linearRamp(gain.gain, 1, now + (crossfadeFromRecording ? RECORDED_HANDOFF_MS / 1000 : MUSIC_CROSSFADE_SEC));
     gain.connect(this.musicGain);
     const track: MusicTrack = { gain, voices: new Set() };
     this.musicTrack = track;

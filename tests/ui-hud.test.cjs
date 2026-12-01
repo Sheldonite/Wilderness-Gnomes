@@ -200,7 +200,7 @@ class MiniElement {
     return !event.defaultPrevented;
   }
   click() {
-    this.dispatchEvent({ type: 'click', detail: 1 });
+    this.dispatchEvent({ type: 'click', detail: 1, isTrusted: true });
   }
   focus() {
     if (global.document) global.document.activeElement = this;
@@ -541,7 +541,7 @@ test('top-right mute and aim mode toggles respond to clicks and M/F keys', () =>
   }
 });
 
-test('showLevelUp supports Reroll (R) in-place updates and Skip (S / 0)', () => {
+test('showLevelUp accepts clicks for selecting, rerolling and skipping upgrades', () => {
   const dom = setupDom();
   try {
     const game = new GameManager('spell', undefined, 'wizard');
@@ -551,11 +551,12 @@ test('showLevelUp supports Reroll (R) in-place updates and Skip (S / 0)', () => 
     const secondBatch = all.slice(3, 6);
 
     let chosen = null;
+    let picks = 0;
     let rerollsLeft = 1;
     let skipped = 0;
 
     const ui = new UIManager(game, () => {}, CHARACTER, 'p.png', 'c.png');
-    ui.showLevelUp(firstBatch, c => { chosen = c; }, 'level', undefined, {
+    ui.showLevelUp(firstBatch, choice => { chosen = choice; picks++; }, 'level', undefined, {
       rerollsRemaining: rerollsLeft,
       onReroll: () => {
         if (rerollsLeft <= 0) return undefined;
@@ -572,8 +573,22 @@ test('showLevelUp supports Reroll (R) in-place updates and Skip (S / 0)', () => 
     assert.equal(rerollBtn.disabled, false);
     assert.match(rerollBtn.textContent, /1/);
 
-    // Trigger reroll via R shortcut
-    dom.mockWindow.dispatchEvent({ type: 'keydown', key: 'r' });
+    const skipBtn = dom.uiRoot.querySelector('.skip-button');
+    assert.equal(cardsBefore[0].getAttribute('aria-keyshortcuts'), null);
+    assert.equal(dom.uiRoot.querySelector('.storybook-overlay').querySelectorAll('kbd').length, 0);
+    for (const key of ['1', '2', '3', 'r', 's', '0', 'Enter', ' ']) {
+      dom.mockWindow.dispatchEvent({ type: 'keydown', key });
+    }
+    for (const button of [cardsBefore[0], rerollBtn, skipBtn]) {
+      button.dispatchEvent({ type: 'click', detail: 0, isTrusted: true });
+      button.dispatchEvent({ type: 'click', detail: 1, isTrusted: false });
+    }
+    assert.equal(chosen, null);
+    assert.equal(rerollsLeft, 1);
+    assert.equal(skipped, 0);
+    assert.equal(dom.uiRoot.querySelector('.upgrade-card'), cardsBefore[0]);
+
+    rerollBtn.click();
     const cardsAfter = dom.uiRoot.querySelectorAll('.upgrade-card');
     assert.equal(cardsAfter.length, 3);
     assert.ok(cardsAfter[0].classList.contains('is-rerolled'));
@@ -581,28 +596,24 @@ test('showLevelUp supports Reroll (R) in-place updates and Skip (S / 0)', () => 
     assert.equal(rerollBtn.disabled, true);
     assert.match(rerollBtn.textContent, /0/);
 
-    // Shortcut '1' picks the first card from the rerolled batch
-    dom.mockWindow.dispatchEvent({ type: 'keydown', key: '1' });
+    cardsBefore[0].click();
+    assert.equal(chosen, null);
+    cardsAfter[0].click();
+    cardsAfter[0].click();
+    assert.equal(picks, 1);
     assert.equal(chosen?.id, secondBatch[0].id);
     assert.equal(dom.uiRoot.querySelector('.storybook-overlay'), null);
 
-    // Test Skip via S and 0 shortcuts
     ui.showLevelUp(firstBatch, () => {}, 'level', undefined, {
       rerollsRemaining: 0,
       onReroll: () => secondBatch,
       onSkip: () => { skipped++; }
     });
     assert.equal(dom.uiRoot.querySelector('.reroll-button').disabled, true);
-    dom.mockWindow.dispatchEvent({ type: 'keydown', key: 's' });
+    dom.uiRoot.querySelector('.skip-button').click();
     assert.equal(skipped, 1);
     assert.equal(dom.uiRoot.querySelector('.storybook-overlay'), null);
     assert.equal(dom.uiRoot.querySelector('.upgrade-receipt').hidden, false);
-
-    ui.showLevelUp(firstBatch, () => {}, 'level', undefined, {
-      onSkip: () => { skipped++; }
-    });
-    dom.mockWindow.dispatchEvent({ type: 'keydown', key: '0' });
-    assert.equal(skipped, 2);
 
     ui.destroy();
   } finally {
@@ -654,9 +665,21 @@ test('showLevelUp shows the resulting rank and reserves flames for the Awakening
     assert.match(ascension.textContent, /ASCENSION/);
     assert.equal(dom.uiRoot.querySelectorAll('.upgrade-awakening-flames').length, 1);
 
-    dom.mockWindow.dispatchEvent({ type: 'keydown', key: '1' });
+    awakening.click();
     assert.equal(stats.abilityRanks['bramble-snare'], 5);
-    assert.match(dom.uiRoot.querySelector('.upgrade-receipt').textContent, /Thornwall.*5\/10/);
+    const awakeningReceipt = dom.uiRoot.querySelector('.upgrade-receipt');
+    assert.match(awakeningReceipt.textContent, /Thornwall/);
+    assert.match(awakeningReceipt.textContent, /5\/10/);
+
+    assert.match(ascension.querySelector('.upgrade-select').textContent, /Ascend ability/i);
+    ui.showLevelUp([offer('acorn-shower')], choice => upgrades.applyUpgrade(choice, stats));
+    dom.uiRoot.querySelector('.is-ascension').click();
+    assert.equal(stats.abilityRanks['acorn-shower'], 10);
+    const receipt = dom.uiRoot.querySelector('.upgrade-receipt');
+    assert.ok(receipt.classList.contains('is-ascension'));
+    assert.match(receipt.textContent, /Ascension complete/i);
+    assert.match(receipt.textContent, /Rank 10\/10/);
+    assert.match(receipt.textContent, /Worldtree Fall/);
 
     ui.showLevelUp(upgrades.getBossChoices(stats), () => {}, 'boss');
     const relic = dom.uiRoot.querySelector('.boss-relic');

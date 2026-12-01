@@ -18,10 +18,9 @@
 }
 
 /* ---------- Type: bookish, with small caps where the old UI used tiny spaced-out capitals ---------- */
-:is(.eyebrow,.upgrade-category,.result-stats span,.market-eyebrow,.title-eyebrow,
+:is(.eyebrow,.result-stats span,.market-eyebrow,.title-eyebrow,
   .wanderer-selection legend,.weapon-selection legend,.begin-hint,.chapter-label,.brand-mark,.overlay-hint,
-  .upgrade-select,.market-item-art>span,.upgrade-comparison small,.journal-ability small,
-  .upgrade-owned-list>strong,.title-gold-balance small,.market-purse span,.market-welcome>span,
+  .market-item-art>span,.journal-ability small,.title-gold-balance small,.market-purse span,.market-welcome>span,
   .market-item-benefits small,.gold-milestones){
   font-family:var(--display);font-variant:small-caps;text-transform:lowercase;letter-spacing:1.2px;font-weight:600
 }
@@ -96,123 +95,6 @@ button:focus-visible{outline:2px dashed var(--gold);outline-offset:5px}
 .text-button:hover{color:var(--ink)}
 .overlay-hint{color:var(--ink-faint)!important;font-size:11px!important}
 .overlay-hint kbd{color:var(--ink-soft)}
-.upgrade-card{border:2px solid transparent;border-image:var(--parchment-small);border-radius:0;background:none;color:var(--ink);
-  filter:drop-shadow(0 6px 8px #2a17078a)}
-.upgrade-card:hover{border-color:transparent;box-shadow:none;transform:translateY(-5px) rotate(-.5deg);filter:drop-shadow(0 10px 12px #2a1707a0) brightness(1.03)}
-.upgrade-card.owned-upgrade{border:2px solid transparent;border-image:var(--parchment-small);background:none}
-.upgrade-card::before{content:"";position:absolute;inset:12px;border-radius:10px;pointer-events:none}
-.upgrade-card.boss-relic{border:2px solid transparent;background:none;box-shadow:none;color:#5a3212;filter:drop-shadow(0 0 4px #ffd35a) drop-shadow(0 0 12px #e4a02a) drop-shadow(0 6px 8px #2a17078a)}
-.upgrade-card.boss-relic::before{background:radial-gradient(ellipse at top,#ffd56a55,#0000 70%)}
-.upgrade-card.epic-companion{border:2px solid transparent;background:none;box-shadow:none;filter:drop-shadow(0 0 4px #c992ff) drop-shadow(0 0 12px #8f4fd8) drop-shadow(0 6px 8px #2a17078a)}
-.upgrade-card.epic-companion::before{background:radial-gradient(ellipse at top,#c89cf04d,#0000 70%)}
-.upgrade-number{display:grid;place-items:center;min-width:19px;height:19px;font:700 11px var(--display);color:var(--ink-soft)}
-.upgrade-art{color:#5f7f3a;background:radial-gradient(#d9c68a88,#0000 70%)}
-.upgrade-category{margin-bottom:6px;font-size:11px;color:var(--ink-soft)}
-.upgrade-card strong{font-family:var(--display);font-weight:700}
-.upgrade-rank{padding:4px 11px 5px;border:1px solid #715237;border-radius:6px;background:#39291c;color:#fff2d1;
-  box-shadow:0 2px 3px #472b2130,inset 0 1px 0 #e9c67a38;font-family:var(--display)}
-.upgrade-rank small{color:#edd09a}
-.rank-pips i{background:#6e4b2a35}
-.rank-pips .filled{background:#556737}
-.rank-pips .next{background:#bd7a21;outline:1px solid #79501d}
-.upgrade-base-name{margin-top:3px;font:italic 12px/1.2 var(--display);color:var(--ink-soft)}
-.upgrade-description{color:var(--ink-soft)}
-.upgrade-changes,.upgrade-comparison>span:last-child{background:#6e8f3e24;border:1px dashed #6e8f3e80;color:#2f4a1e}
-.boss-relic .upgrade-changes{background:#e4a02a26;border-color:#b9842480;color:#5a3212}
-.epic-companion .upgrade-changes{background:#a36ad624;border-color:#8f4fd880}
-.upgrade-select{font-size:12px;color:var(--ink-soft);border-top:1px dashed #6e4b2a66}
-.upgrade-owned-list>span{background:#6e4b2a1f;border:1px solid #6e4b2a33;color:var(--ink)}
-.upgrade-owned-list b{color:#68410f;font-size:13px;font-variant-numeric:lining-nums tabular-nums}
-
-.upgrade-card:is(.is-awakening,.is-ascension){isolation:isolate;z-index:1}
-.upgrade-card:is(.is-awakening,.is-ascension)::before{inset:8px;z-index:-1}
-.upgrade-card:is(.is-awakening,.is-ascension) .upgrade-category{
-  padding:3px 9px;border-radius:4px;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;font-variant:normal;
-}
-.upgrade-card.is-awakening{
-  --awakening-animation:awakening-flare .64s ease-out both;
-  filter:drop-shadow(0 0 4px #ef7d34) drop-shadow(0 5px 9px #642e1b7d);
-}
-.upgrade-card.is-awakening::before{
-  border:1px solid #a4492b88;background:radial-gradient(ellipse at top,#ff9d485c,transparent 66%);
-  box-shadow:inset 0 0 14px #ae3f242c;
-}
-.upgrade-card.is-awakening::after{
-  content:"";position:absolute;inset:3px;z-index:-1;pointer-events:none;opacity:0;border:2px solid #ffd08a;border-radius:10px;
-  box-shadow:0 0 19px 4px #de4b23,inset 0 0 22px #ff7f43a8;animation:awakening-reveal .58s ease-out both;
-}
-.is-awakening .upgrade-art{color:#9b381e;background:radial-gradient(#f89d588c,transparent 70%)}
-.is-awakening .upgrade-category{background:#8f321d;color:#fff0cf}
-.is-awakening .upgrade-rank{border-color:#c06c32;background:#6a291b;color:#fff2ce;animation:awakening-rank-reveal .52s ease-out}
-.is-awakening .upgrade-rank small{color:#ffce8e}
-.is-awakening .rank-pips .filled{background:#915335}
-.is-awakening .rank-pips .next{background:#e96a25;outline-color:#9f351a;box-shadow:0 0 5px #ff8d3f}
-.upgrade-card.is-awakening:focus-visible{
-  --awakening-animation:awakening-flame-rise 1s ease-out infinite;
-  --awakening-flame-opacity:.9;
-  z-index:2;outline-color:#a4492b;filter:drop-shadow(0 0 7px #ed682a) drop-shadow(0 7px 9px #642e1b88);
-}
-@media(hover:hover){
-  .upgrade-card.is-awakening:hover{
-    --awakening-animation:awakening-flame-rise 1s ease-out infinite;
-    --awakening-flame-opacity:.9;
-    z-index:2;filter:drop-shadow(0 0 7px #ed682a) drop-shadow(0 7px 9px #642e1b88);
-  }
-}
-.upgrade-awakening-flames{
-  position:absolute;inset:0;z-index:-1;pointer-events:none;filter:drop-shadow(0 0 5px #ff7b35);
-}
-.upgrade-awakening-flames i{
-  position:absolute;left:var(--flame-left);top:var(--flame-top,-25px);width:var(--flame-width,22px);height:var(--flame-height,43px);
-  background:linear-gradient(to top,#b6341a20,#f35122 28%,#ff9c30 59%,#fff2a4 90%);
-  clip-path:polygon(22% 100%,10% 88%,8% 72%,18% 56%,35% 45%,38% 29%,33% 21%,52% 29%,68% 18%,72% 0%,90% 20%,95% 40%,83% 63%,92% 78%,82% 92%,67% 100%);
-  opacity:var(--awakening-flame-opacity,0);transform:rotate(var(--flame-tilt));transform-origin:center bottom;
-  animation:var(--awakening-animation);animation-delay:var(--flame-delay);
-}
-.upgrade-awakening-flames i:nth-child(1){--flame-left:2%;--flame-top:-10px;--flame-tilt:-34deg;--flame-delay:.10s}
-.upgrade-awakening-flames i:nth-child(2){--flame-left:14%;--flame-tilt:-19deg;--flame-delay:.22s}
-.upgrade-awakening-flames i:nth-child(3){--flame-left:29%;--flame-width:18px;--flame-height:31px;--flame-tilt:-13deg;--flame-delay:.06s}
-.upgrade-awakening-flames i:nth-child(4){--flame-left:49%;--flame-top:-30px;--flame-tilt:7deg;--flame-delay:.15s}
-.upgrade-awakening-flames i:nth-child(5){--flame-left:65%;--flame-width:16px;--flame-height:33px;--flame-tilt:19deg;--flame-delay:.31s}
-.upgrade-awakening-flames i:nth-child(6){--flame-left:77%;--flame-tilt:16deg;--flame-delay:.04s}
-.upgrade-awakening-flames i:nth-child(7){--flame-left:88%;--flame-top:-9px;--flame-tilt:36deg;--flame-delay:.20s}
-@keyframes awakening-reveal{
-  0%{opacity:0;transform:scale(.94)} 24%{opacity:.9} 100%{opacity:0;transform:scale(1.04)}
-}
-@keyframes awakening-rank-reveal{
-  0%{transform:scale(.83)} 40%{transform:scale(1.13)} 100%{transform:none}
-}
-@keyframes awakening-flare{
-  0%{opacity:0;transform:translateY(9px) rotate(var(--flame-tilt)) scale(.5)}
-  30%{opacity:.97;transform:rotate(var(--flame-tilt)) scale(1.1)}
-  100%{opacity:0;transform:translateY(-24px) rotate(var(--flame-tilt)) scale(.42)}
-}
-@keyframes awakening-flame-rise{
-  0%{opacity:0;transform:translateY(12px) rotate(var(--flame-tilt)) scale(.6)}
-  27%{opacity:.92;transform:rotate(var(--flame-tilt)) scale(1.05)}
-  100%{opacity:0;transform:translateY(-20px) rotate(var(--flame-tilt)) scale(.36)}
-}
-.upgrade-card.is-ascension::before{
-  border:1px solid #734d9880;background:radial-gradient(ellipse at top,#a16dce45,transparent 67%);box-shadow:inset 0 0 16px #793bad29;
-}
-.is-ascension .upgrade-art{color:#664082;background:radial-gradient(#ac84c678,transparent 70%)}
-.is-ascension .upgrade-category{background:#5f3c78;color:#fbebff}
-.is-ascension .upgrade-rank{border-color:#84609f;background:#4d315f;color:#fff2ff}
-.is-ascension .upgrade-rank small{color:#efd2ff}
-.is-ascension .rank-pips .next{background:#9262b7;outline-color:#613680}
-@media(prefers-reduced-motion:reduce){
-  .upgrade-card:hover{transform:none}
-}
-@media(max-width:850px){
-  .upgrade-rank{gap:5px;padding-inline:7px}
-}
-@media(max-width:600px){
-  .storybook-panel.upgrade-panel{padding:21px 16px 17px}
-  .upgrade-panel .upgrade-card{padding:14px 12px 12px}
-  .upgrade-panel .upgrade-art{height:34px}
-  .upgrade-panel .upgrade-art svg{height:30px}
-}
-.companion-growth{background:#a36ad61f;border:1px dashed #8f4fd880;color:#4a2c63;font-family:var(--display)}
 .companion-journal{font-family:var(--display);color:var(--ink-soft)}
 .journal-ability{background:#fff6dc66;border:1px dashed #6e4b2a55;border-radius:6px}
 .journal-ability strong{font-family:var(--display)}
@@ -278,7 +160,7 @@ button:focus-visible{outline:2px dashed var(--gold);outline-offset:5px}
 
 /* ---------- Details ---------- */
 .storybook-overlay{z-index:20}
-#ui-root:has(.storybook-overlay) .upgrade-receipt{display:none}
+#ui-root:has(.storybook-overlay) .upgrade-receipt:not(.is-ascension){display:none}
 .title-screen :is(.wanderer-card,.weapon-card).selected{transform:translateY(-4px)}
 *{scrollbar-width:thin;scrollbar-color:#8a5a2a #0000}
 ::-webkit-scrollbar{width:9px;height:9px}
@@ -372,23 +254,6 @@ button:focus-visible{outline:2px dashed var(--gold);outline-offset:5px}
 #ui-root .combo-pill svg{color:#ffbe55}
 #ui-root .combo-pill .pill-progress{background:linear-gradient(90deg,#ff8c3a,#ffd466)}
 #ui-root .combo-pill.is-hot{border-color:#ffbe55;box-shadow:var(--panel-shadow),0 0 10px #ff9d3b44}
-/* level-up reroll & skip bar */
-.levelup-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;margin-top:14px}
-.levelup-action-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:40px;padding:8px 16px;
-  border:1px solid #8a6429aa;border-radius:8px;background:linear-gradient(180deg,#fff5d8,#e6d19f);color:var(--ink);
-  font:700 13px var(--display);box-shadow:0 3px 8px #3b241226;transition:transform .15s,filter .15s,border-color .15s}
-.levelup-action-button svg{width:17px;height:17px;color:#6f4c1a}
-.levelup-action-button .reroll-count{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:#6e4b2a;color:var(--cream);font-size:11px}
-.levelup-action-button kbd{color:var(--ink-soft)}
-.levelup-action-button:hover:enabled{transform:translateY(-2px);filter:brightness(1.04);border-color:#6e4b2a}
-.levelup-action-button:disabled{opacity:.5;cursor:default;filter:grayscale(.35)}
-.levelup-action-button.skip-button{background:linear-gradient(180deg,#f3f5dd,#d8dfc0);border-color:#5f8f3e88;color:#2f4a1e}
-.levelup-action-button.skip-button svg{color:#46652f}
-.levelup-action-button.skip-button small{font-weight:600;color:#46652f}
-@keyframes card-reroll-in{from{opacity:0;transform:translateY(8px) scale(.97)}to{opacity:1;transform:none}}
-.upgrade-card.is-rerolled{animation:card-reroll-in .22s ease-out backwards}
-.upgrade-card.is-rerolled:nth-child(2){animation-delay:40ms}
-.upgrade-card.is-rerolled:nth-child(3){animation-delay:80ms}
 /* post-run damage breakdown */
 .gameover-panel:has(.damage-breakdown){max-width:640px;padding:28px 36px 24px}
 .gameover-panel:has(.damage-breakdown) .result-stats{padding:14px 0;margin:4px 0 14px}
@@ -485,6 +350,5 @@ button:focus-visible{outline:2px dashed var(--gold);outline-offset:5px}
   #ui-root .hud-portrait img{height:50px;clip-path:circle(21px at 50% 20px)}
 }
 @media(max-height:700px){
-  .levelup-actions{margin-top:9px;gap:8px}.levelup-action-button{min-height:34px;padding:6px 12px;font-size:12px}
   .gameover-panel:has(.damage-breakdown){padding:20px 26px 18px}.breakdown-list{max-height:150px}
 }

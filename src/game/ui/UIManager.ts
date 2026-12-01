@@ -61,9 +61,6 @@ export class UIManager {
   private readonly touchDashCooldown: HTMLElement;
   private overlay?: HTMLElement;
   private previousFocus?: HTMLElement;
-  private choices: (() => void)[] = [];
-  private onRerollAction?: () => void;
-  private onSkipAction?: () => void;
   private buildFingerprint = '';
   private lastStatusFingerprint = '';
   private receiptUntil = 0;
@@ -91,30 +88,18 @@ export class UIManager {
       }
       return;
     }
-    if (noMods && !event.repeat) {
-      const index = Number(event.key) - 1;
-      if (event.key >= '1' && event.key <= '9' && index >= 0 && index < this.choices.length) {
-        event.preventDefault();
-        this.choices[index]();
-        return;
-      }
-      if ((event.key === 'r' || event.key === 'R') && this.onRerollAction) {
-        event.preventDefault();
-        this.onRerollAction();
-        return;
-      }
-      if ((event.key === 's' || event.key === 'S' || event.key === '0') && this.onSkipAction) {
-        event.preventDefault();
-        this.onSkipAction();
-        return;
-      }
-    }
     if (event.key !== 'Tab') return;
     const buttons = Array.from(this.overlay.querySelectorAll<HTMLElement>('button:not(:disabled),[tabindex="0"]'));
     const first = buttons[0], last = buttons[buttons.length - 1];
     if (!first) return;
-    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    const upgradePanel = this.overlay.querySelector('.upgrade-panel');
+    if (event.shiftKey && (document.activeElement === first || (upgradePanel && document.activeElement === upgradePanel))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
   };
 
   private readonly onFirstTouch = () => {
@@ -391,77 +376,82 @@ export class UIManager {
     companionNote?: string,
     actions?: LevelUpActions
   ): void {
-    const chest = source !== 'level', boss = source === 'boss';
-    const list = this.createOverlay(boss ? 'Boss relic' : chest ? 'Treasure!' : 'Level up!',
-      boss ? 'Choose one relic.' : chest ? 'Choose a free upgrade.' : 'Choose an upgrade.',
-      boss ? 'BOSS DEFEATED' : chest ? 'FREE UPGRADE' : `LEVEL ${this.gameManager.level}`, chest ? 'chest' : 'star', 'upgrade-panel');
+    const boss = source === 'boss', chest = source === 'chest';
+    const list = this.createOverlay(boss ? 'Boss relics' : chest ? 'Treasure found' : 'Level up',
+      `Click or tap one ${boss ? 'relic' : 'upgrade'} to continue.`,
+      boss ? 'BOSS DEFEATED' : chest ? 'FREE UPGRADE' : `LEVEL ${this.gameManager.level}`, boss ? 'crownfire' : chest ? 'chest' : 'star', 'upgrade-panel');
+    const panel = list.parentElement!;
+    const overlay = this.overlay!;
+    const stats = this.gameManager.playerStats;
+    overlay.classList.add('upgrade-overlay');
+    panel.setAttribute('tabindex', '-1');
     list.classList.add('upgrade-grid');
-    if (companionNote) list.insertAdjacentHTML('beforebegin', `<p class="companion-growth">${icon('paw')} ${companionNote}</p>`);
+    if (companionNote) list.insertAdjacentHTML('beforebegin', `<p class="companion-growth">${icon('paw')} ${this.escapeHtml(companionNote)}</p>`);
     let selected = false;
+    // Keyboard activation has no pointer click count. Script-dispatched events aren't trusted.
+    const canChoose = (event: MouseEvent) => event.isTrusted && event.detail > 0 && !selected && this.overlay === overlay;
 
     const renderChoices = (currentChoices: UpgradeDefinition[], rerolled: boolean) => {
-      this.choices = [];
       list.innerHTML = '';
-      currentChoices.forEach((choice, index) => {
+      currentChoices.forEach(choice => {
         const id = choice.id;
-        const progress = upgradePreview(choice, this.gameManager.playerStats);
+        const progress = upgradePreview(choice, stats);
         const ability = isAbility(id);
         const awakening = ability && progress.next === AWAKENING_RANK;
         const ascension = ability && progress.next === ASCENSION_RANK;
-        const name = upgradeName(id, this.gameManager.playerStats);
+        const name = upgradeName(id, stats);
         const milestoneName = ability && (awakening || ascension) ? tierName(id, progress.next) : undefined;
         const button = document.createElement('button');
         button.type = 'button';
-        button.setAttribute('aria-keyshortcuts', String(index + 1));
         button.className = `upgrade-card ${progress.current ? 'owned-upgrade' : 'new-upgrade'}`;
         if (isBossAbility(id)) button.classList.add('boss-relic');
         if (awakening) button.classList.add('is-awakening');
         if (ascension) button.classList.add('is-ascension');
         if (rerolled) button.classList.add('is-rerolled');
-        const artIcon = WEAPON_STAT_UPGRADES[this.gameManager.playerStats.weaponId]?.[id]?.icon
-          ?? (this.gameManager.playerStats.weaponId === 'crossbow' ? CROSSBOW_STAT_UPGRADES[id]?.icon : undefined)
+        const artIcon = WEAPON_STAT_UPGRADES[stats.weaponId]?.[id]?.icon
+          ?? (stats.weaponId === 'crossbow' ? CROSSBOW_STAT_UPGRADES[id]?.icon : undefined)
           ?? UPGRADE_ICONS[id];
-        const summary = upgradeSummary(choice, this.gameManager.playerStats);
-        const changes = progress.current ? upgradeChanges(choice, this.gameManager.playerStats) : '';
-        const category = awakening ? 'AWAKENING' : ascension ? 'ASCENSION' : boss ? 'BOSS RELIC' : progress.current ? 'UPGRADE' : 'NEW';
+        const summary = upgradeSummary(choice, stats);
+        const changes = progress.current ? upgradeChanges(choice, stats) : '';
+        const category = ascension ? 'ASCENSION' : awakening ? 'AWAKENING' : boss ? 'BOSS RELIC'
+          : ability ? (progress.current ? 'ABILITY UPGRADE' : 'NEW ABILITY') : 'STAT UPGRADE';
+        const categoryIcon = ascension ? 'star' : awakening ? 'shrine' : boss ? 'diamond' : undefined;
+        const action = ascension ? 'Ascend ability' : awakening ? 'Awaken ability' : boss ? 'Claim relic'
+          : ability && !progress.current ? 'Learn ability' : 'Choose upgrade';
         const pips = progress.capped ? Array.from({ length: progress.maxRank }, (_, i) => {
           const rank = i + 1;
           return `<i class="${rank <= progress.current ? 'filled' : rank === progress.next ? 'next' : ''}"></i>`;
         }).join('') : '';
+        const fromRank = progress.current ? `<span class="upgrade-rank-from">${progress.current} &rarr;</span>` : '';
         const rankDisplay = progress.capped
-          ? `<span class="upgrade-rank"><small>Rank</small><b class="upgrade-rank-value">${progress.next}/${progress.maxRank}</b></span><span class="rank-pips" aria-hidden="true">${pips}</span>`
+          ? `<span class="upgrade-rank"><small>Rank</small>${fromRank}<b class="upgrade-rank-value">${progress.next}/${progress.maxRank}</b></span><span class="rank-pips" aria-hidden="true">${pips}</span>`
           : `<span class="upgrade-rank"><small>Picks</small><b class="upgrade-pick-value">${progress.next}×</b></span>`;
         button.title = choice.description;
         button.innerHTML = `
-          ${awakening ? '<span class="upgrade-awakening-flames" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>' : ''}
-          <kbd class="upgrade-number" aria-hidden="true">${index + 1}</kbd>
-          <span class="upgrade-art">${icon(artIcon)}</span>
-          <span class="upgrade-category">${category}</span>
-          <strong>${milestoneName ?? name}</strong>
-          ${milestoneName ? `<span class="upgrade-base-name">${name}</span>` : ''}
-          ${rankDisplay}
-          <span class="upgrade-description">${summary}</span>
-          ${changes ? `<span class="upgrade-changes">${changes}</span>` : ''}
-          <span class="upgrade-select">Choose ${icon('arrow')}</span>`;
-        const select = () => {
-          if (selected) return; selected = true;
-          this.clearOverlay(); onChoose(choice); this.refreshBuild();
-          const receiptTitle = ability ? choice.title : upgradeName(id, this.gameManager.playerStats);
-          this.showReceipt(
-            `${receiptTitle} · Rank ${progress.next}${progress.capped ? `/${progress.maxRank}` : ''}`,
-            `${progress.before} &rarr; ${progress.after}`
-          );
-        };
-        button.addEventListener('click', select);
-        this.choices.push(select);
+          <span class="upgrade-category">${categoryIcon ? icon(categoryIcon) : ''}${category}</span>
+          <span class="upgrade-art">${awakening ? '<span class="upgrade-awakening-flames" aria-hidden="true"><i></i><i></i><i></i></span>' : ''}${icon(artIcon)}</span>
+          <span class="upgrade-identity"><strong>${milestoneName ?? name}</strong>${milestoneName ? `<span class="upgrade-base-name">${name}</span>` : ''}</span>
+          <span class="upgrade-progress">${rankDisplay}</span>
+          <span class="upgrade-description">${this.escapeHtml(summary)}</span>
+          ${changes ? `<span class="upgrade-changes">${changes.split(' · ').map(change => `<span>${this.escapeHtml(change)}</span>`).join('')}</span>` : ''}
+          <span class="upgrade-select">${action} ${icon(ascension ? 'star' : 'arrow')}</span>`;
+        button.addEventListener('click', event => {
+          if (!canChoose(event) || !Array.from(list.children).includes(button)) return;
+          selected = true;
+          this.clearOverlay();
+          onChoose(choice);
+          this.refreshBuild();
+          const rankLabel = progress.capped ? `Rank ${progress.next}/${progress.maxRank}` : `Upgrade ${progress.next}`;
+          if (ascension) this.showReceipt(milestoneName ?? name, `${rankLabel} · ${this.escapeHtml(summary)}`, true);
+          else this.showReceipt(`${milestoneName ?? name} · ${rankLabel}`, `${progress.before} &rarr; ${progress.after}`);
+        });
         list.append(button);
       });
     };
 
     renderChoices(choices, false);
 
-    const panel = list.parentElement;
-    if (panel && actions && (actions.onReroll || actions.onSkip)) {
+    if (actions && (actions.onReroll || actions.onSkip)) {
       const actionBar = document.createElement('div');
       actionBar.className = 'levelup-actions';
       let rerollsLeft = Math.max(0, actions.rerollsRemaining ?? 0);
@@ -472,11 +462,11 @@ export class UIManager {
         rerollButton.className = 'levelup-action-button reroll-button';
         const syncReroll = () => {
           rerollButton.disabled = rerollsLeft <= 0;
-          rerollButton.innerHTML = `${icon('reroll')}<span>Reroll</span><b class="reroll-count">${rerollsLeft}</b><kbd>R</kbd>`;
+          rerollButton.innerHTML = `${icon('reroll')}<span>Reroll</span><b class="reroll-count">${rerollsLeft}</b>`;
           rerollButton.setAttribute('aria-label', `Reroll choices (${rerollsLeft} remaining)`);
         };
-        const triggerReroll = () => {
-          if (selected || rerollsLeft <= 0) return;
+        rerollButton.addEventListener('click', event => {
+          if (!canChoose(event) || rerollsLeft <= 0) return;
           const nextChoices = actions.onReroll?.();
           if (!nextChoices || nextChoices.length === 0) {
             syncReroll();
@@ -485,11 +475,9 @@ export class UIManager {
           rerollsLeft = Math.max(0, rerollsLeft - 1);
           renderChoices(nextChoices, true);
           syncReroll();
-          if (rerollsLeft <= 0) this.focusFirst();
-        };
+          if (rerollsLeft <= 0) panel.focus({ preventScroll: true });
+        });
         syncReroll();
-        rerollButton.addEventListener('click', triggerReroll);
-        this.onRerollAction = triggerReroll;
         actionBar.append(rerollButton);
       }
 
@@ -497,40 +485,27 @@ export class UIManager {
         const skipButton = document.createElement('button');
         skipButton.type = 'button';
         skipButton.className = 'levelup-action-button skip-button';
-        skipButton.innerHTML = `${icon('leaf')}<span>Skip <small>(+15 HP, +1 Gold)</small></span><kbd>S</kbd>`;
+        skipButton.innerHTML = `${icon('leaf')}<span>Skip</span><small>+15 HP · +1 Gold</small>`;
         skipButton.setAttribute('aria-label', 'Skip upgrade for +15 HP and +1 Gold');
-        const triggerSkip = () => {
-          if (selected) return;
+        skipButton.addEventListener('click', event => {
+          if (!canChoose(event)) return;
           selected = true;
           this.clearOverlay();
           actions.onSkip?.();
           this.refreshBuild();
           this.showReceipt('Upgrade skipped', '+15 HP · +1 Gold');
-        };
-        skipButton.addEventListener('click', triggerSkip);
-        this.onSkipAction = triggerSkip;
+        });
         actionBar.append(skipButton);
       }
 
       panel.append(actionBar);
     }
 
-    const owned = ownedUpgrades(this.gameManager.playerStats);
-    const hintParts = ['<kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>'];
-    if (actions?.onReroll) hintParts.push('<kbd>R</kbd> reroll');
-    if (actions?.onSkip) hintParts.push('<kbd>S</kbd> / <kbd>0</kbd> skip');
-    hintParts.push('or click');
-
-    if (panel) {
-      panel.insertAdjacentHTML('beforeend', `<p class="overlay-hint">${hintParts.join(' · ')}</p>`);
-      if (owned.length) {
-        panel.insertAdjacentHTML('beforeend', `<div class="upgrade-owned-list" aria-label="Already in your build"><strong>YOUR BUILD</strong>${owned.map(id => `<span>${upgradeName(id, this.gameManager.playerStats)} <b>${upgradeRank(id, this.gameManager.playerStats)}${isRanked(id) ? `/${upgradeMaxRank(id)}` : '×'}</b></span>`).join('')}</div>`);
-      }
-    } else {
-      if (owned.length) list.insertAdjacentHTML('afterend', `<div class="upgrade-owned-list" aria-label="Already in your build"><strong>YOUR BUILD</strong>${owned.map(id => `<span>${upgradeName(id, this.gameManager.playerStats)} <b>${upgradeRank(id, this.gameManager.playerStats)}${isRanked(id) ? `/${upgradeMaxRank(id)}` : '×'}</b></span>`).join('')}</div>`);
-      list.insertAdjacentHTML('afterend', `<p class="overlay-hint">${hintParts.join(' · ')}</p>`);
+    const owned = ownedUpgrades(stats);
+    if (owned.length) {
+      panel.insertAdjacentHTML('beforeend', `<div class="upgrade-owned-list" aria-label="Already in your build"><strong>Your build</strong>${owned.map(id => `<span>${upgradeName(id, stats)} <b>${upgradeRank(id, stats)}${isRanked(id) ? `/${upgradeMaxRank(id)}` : '×'}</b></span>`).join('')}</div>`);
     }
-    this.focusFirst();
+    panel.focus({ preventScroll: true });
   }
 
   showGameOver(
@@ -593,8 +568,6 @@ export class UIManager {
     window.removeEventListener('blur', this.onWindowBlur);
     this.resetJoystick();
     this.overlay = undefined;
-    this.onRerollAction = undefined;
-    this.onSkipAction = undefined;
     this.root.innerHTML = '';
     this.root.classList.remove('run-frozen', 'low-health');
   }
@@ -855,10 +828,13 @@ export class UIManager {
     this.statusStrip.hidden = !(dashVisible || wardVisible || shoutVisible || harvestVisible || nextBossSeconds !== undefined || wakingVisible || comboVisible);
   }
 
-  private showReceipt(heading: string, detail: string): void {
+  private showReceipt(heading: string, detail: string, ascension = false): void {
     const receipt = this.root.querySelector<HTMLElement>('.upgrade-receipt');
     if (!receipt) return;
-    receipt.innerHTML = `<strong>${heading}</strong><span>${detail}</span>`;
+    receipt.classList.toggle('is-ascension', ascension);
+    receipt.innerHTML = ascension
+      ? `<div class="ascension-receipt-emblem">${icon('star')}</div><div><small>ASCENSION COMPLETE</small><strong>${heading}</strong><span>${detail}</span></div>`
+      : `<strong>${heading}</strong><span>${detail}</span>`;
     receipt.hidden = false;
     this.receiptUntil = this.gameManager.elapsedMs + 4000;
   }
@@ -933,9 +909,6 @@ export class UIManager {
   private clearOverlay(): void {
     this.overlay?.remove();
     this.overlay = undefined;
-    this.choices = [];
-    this.onRerollAction = undefined;
-    this.onSkipAction = undefined;
     this.previousFocus?.focus({ preventScroll: true });
     this.previousFocus = undefined;
   }

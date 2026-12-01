@@ -10,6 +10,7 @@ import './styles.css';
 import './game/ui/market.css';
 import './game/ui/sheldon.css';
 import './game/ui/storybook.css';
+import './game/ui/levelUp.css';
 import { installPerformanceReadout } from './game/ui/PerformanceReadout';
 
 installPerformanceReadout();

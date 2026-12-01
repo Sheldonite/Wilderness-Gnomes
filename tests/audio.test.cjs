@@ -34,9 +34,11 @@ function loadAudioModule(name, dependencies = {}) {
 }
 
 const recordedModule = loadAudioModule('RecordedMusic.ts');
+const bufferedModule = loadAudioModule('BufferedMusic.ts', { './RecordedMusic': recordedModule });
 const { AudioSystem, SOUND_IDS } = loadAudioModule('AudioSystem.ts', {
   '../core/SoundPreferences': prefsModule,
   '../config/recordedMusic': { recordedTrack: () => undefined },
+  './BufferedMusic': bufferedModule,
   './RecordedMusic': recordedModule
 });
 
@@ -63,6 +65,11 @@ function musicElements(play = () => Promise.resolve()) {
 
 const nextTurn = () => new Promise(resolve => setImmediate(resolve));
 const finishRecordedFade = () => new Promise(resolve => setTimeout(resolve, recordedModule.RECORDED_CROSSFADE_MS + 50));
+
+function decodedRecording(duration, id) {
+  const sampleRate = 48000;
+  return { id, duration, sampleRate, length: duration * sampleRate };
+}
 
 function memoryStorage(initial) {
   const data = new Map(initial ? [[SOUND_STORAGE_KEY, JSON.stringify(initial)]] : []);
@@ -189,11 +196,12 @@ function createFakeAudioContext(options = {}) {
         loop: false,
         onended: null,
         startedAt: null,
+        startOffset: null,
         stoppedAt: null,
         disconnected: false,
         connect(dest) { connections.push([node, dest]); return dest; },
         disconnect() { node.disconnected = true; },
-        start(when = 0) { node.startedAt = when; },
+        start(when = 0, offset = 0) { node.startedAt = when; node.startOffset = offset; },
         stop(when = 0) { node.stoppedAt = when; }
       };
       bufferSources.push(node);
@@ -556,6 +564,138 @@ test('recorded music waits for a gesture, crossfades both ways, and resumes the 
   assert.equal(woods.plays, 3);
   audio.setVolumes({ musicVolume: 0.2 });
   assert.equal(woods.volume, 0.2 * 0.75);
+});
+
+test('decoded recordings use audio-clock loops, equal-power transitions, and resume at the wrapped offset', async t => {
+  const woods = 'data:application/ogg;base64,AQ==';
+  const chief = 'data:application/ogg;base64,Ag==';
+  const stag = 'data:application/ogg;base64,Aw==';
+  const ctx = createFakeAudioContext();
+  ctx.decodeAudioData = async bytes => decodedRecording(10, new Uint8Array(bytes)[0]);
+  const audio = new AudioSystem({
+    preferences: new SoundPreferences(null),
+    createContext: () => ctx,
+    resolveMusicTrack: (mode, boss) => mode === 'woods' ? woods : boss === 'chief' ? chief : stag
+  });
+  t.after(() => audio.destroy());
+
+  audio.setMusicMode('woods');
+  await audio.unlock();
+  await nextTurn();
+  const woodLoop = ctx.bufferSources.find(source => source.buffer?.id === 1);
+  assert.ok(woodLoop?.loop);
+  assert.equal(woodLoop.startOffset, 0);
+  assert.ok(woodLoop.loopEnd < 10 && woodLoop.loopEnd > 10 - 1 / 48000);
+
+  audio.prefetchMusic('boss', 'chief');
+  await nextTurn();
+  assert.equal(ctx.bufferSources.some(source => source.buffer?.id === 2), false);
+  ctx.currentTime = 23;
+  audio.setMusicMode('boss', 'chief');
+  await nextTurn();
+  const chiefLoop = ctx.bufferSources.find(source => source.buffer?.id === 2);
+  assert.ok(chiefLoop?.loop);
+  assert.equal(woodLoop.disconnected, false);
+
+  const endTime = 23 + recordedModule.RECORDED_CROSSFADE_MS / 1000;
+  const midpoint = (23 + endTime) / 2;
+  const envelope = source => ctx.connections.find(([node]) => node === source)[1].gain;
+  const scheduled = (source, time) =>
+    envelope(source).calls.findLast(call => call.endTime === time)?.value;
+  assert.ok(Math.abs(scheduled(woodLoop, midpoint) - Math.SQRT1_2) < 1e-10);
+  assert.ok(Math.abs(scheduled(chiefLoop, midpoint) - Math.SQRT1_2) < 1e-10);
+  assert.equal(scheduled(woodLoop, endTime), 0);
+  assert.equal(scheduled(chiefLoop, endTime), 1);
+
+  ctx.currentTime = midpoint;
+  audio.setMusicMode('boss', 'stag');
+  await nextTurn();
+  const stagLoop = ctx.bufferSources.find(source => source.buffer?.id === 3);
+  assert.ok(stagLoop?.loop);
+  const retargetMidpoint = midpoint + recordedModule.RECORDED_CROSSFADE_MS / 2000;
+  const power = [woodLoop, chiefLoop, stagLoop].reduce((sum, source) =>
+    sum + scheduled(source, retargetMidpoint) ** 2, 0);
+  assert.ok(Math.abs(power - 1) < 1e-10);
+  ctx.currentTime = 26;
+  await new Promise(resolve => setTimeout(resolve, 32));
+  assert.equal(woodLoop.disconnected, true);
+  assert.equal(chiefLoop.disconnected, true);
+
+  audio.setMusicMode('woods');
+  await nextTurn();
+  const resumed = ctx.bufferSources.findLast(source => source.buffer?.id === 1);
+  assert.notEqual(resumed, woodLoop);
+  assert.equal(resumed.startOffset, 5.625);
+});
+
+test('a buffered decode completed after a mode change cannot replace the current recording', async t => {
+  const woods = 'data:application/ogg;base64,AQ==';
+  const chief = 'data:application/ogg;base64,Ag==';
+  const ctx = createFakeAudioContext();
+  let finishChief;
+  ctx.decodeAudioData = async bytes => {
+    const id = new Uint8Array(bytes)[0];
+    if (id === 2) await new Promise(resolve => { finishChief = resolve; });
+    return decodedRecording(10, id);
+  };
+  const audio = new AudioSystem({
+    preferences: new SoundPreferences(null),
+    createContext: () => ctx,
+    resolveMusicTrack: mode => mode === 'woods' ? woods : mode === 'boss' ? chief : undefined
+  });
+  t.after(() => audio.destroy());
+
+  audio.setMusicMode('woods');
+  await audio.unlock();
+  await nextTurn();
+  const woodLoop = ctx.bufferSources.find(source => source.buffer?.id === 1);
+  audio.setMusicMode('boss', 'chief');
+  await nextTurn();
+  assert.equal(typeof finishChief, 'function');
+  assert.equal(woodLoop.disconnected, false);
+
+  audio.setMusicMode('woods');
+  finishChief();
+  await nextTurn();
+  assert.equal(woodLoop.disconnected, false);
+  assert.equal(ctx.bufferSources.some(source => source.buffer?.id === 2), false);
+});
+
+test('buffered decode failure tries media without interrupting the outgoing recording', async t => {
+  const woods = 'data:application/ogg;base64,AQ==';
+  const chief = 'data:application/ogg;base64,Ag==';
+  const ctx = createFakeAudioContext();
+  ctx.decodeAudioData = async bytes => {
+    if (new Uint8Array(bytes)[0] === 2) throw new Error('Codec unsupported');
+    return decodedRecording(15);
+  };
+  let finishMedia;
+  let promotions = 0;
+  const media = musicElements(() => new Promise(resolve => { finishMedia = resolve; }));
+  const playback = new recordedModule.RecordedMusic(
+    media.create,
+    () => { promotions++; },
+    () => assert.fail('A usable media fallback should not start procedural music'),
+    url => bufferedModule.createBufferedMusic(ctx, url)
+  );
+  t.after(() => playback.destroy());
+
+  playback.select(woods, true, true);
+  await nextTurn();
+  const [outgoing] = ctx.bufferSources;
+  ctx.currentTime = 5;
+  playback.select(chief, false, false);
+  await nextTurn();
+  const fallback = media.tracks.get(chief);
+  assert.equal(fallback.plays, 1);
+  assert.equal(fallback.loop, true);
+  assert.equal(fallback.volume, 0);
+  assert.equal(outgoing.disconnected, false);
+  assert.equal(promotions, 1);
+
+  finishMedia();
+  await nextTurn();
+  assert.equal(promotions, 2);
 });
 
 test('recording errors fall back to synthesis and autoplay denials retry on another gesture', async t => {
