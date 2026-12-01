@@ -4,6 +4,7 @@ const { MidnightBehavior, catFacing } = require('../artifacts/ability-tests/game
 const { GameManager } = require('../artifacts/ability-tests/game/core/GameManager.js');
 const { UpgradeSystem } = require('../artifacts/ability-tests/game/systems/UpgradeSystem.js');
 const { CombatResolver } = require('../artifacts/ability-tests/game/core/CombatResolver.js');
+const { BALANCE } = require('../artifacts/ability-tests/game/config/balance.js');
 const player = { x: 1000, y: 1000 };
 let nextId = 0;
 function foe(x, y, health = 100) {
@@ -49,16 +50,31 @@ test('rank five sweeps beside Midnight, and rank ten also hits behind her', () =
   }
 });
 
-test('higher companion ranks shorten the swat interval without moving the impact frame', () => {
-  const strikes = rank => {
-    const stats = new GameManager().playerStats; stats.companionRank = rank;
+test('Midnight keeps a fixed swat interval and impact frame at every rank, even with haste', () => {
+  const b = BALANCE.companion;
+  for (const rank of [1, 5, 10]) {
+    const game = new GameManager('spell', undefined, 'hailey');
+    game.level = rank;
+    game.syncCompanionToLevel();
+    const stats = game.playerStats;
+    stats.shoutAttackSpeedBonus = .55;
+    stats.shrineAttackSpeedBonus = .25;
+    stats.weaponCooldownMs = 160;
     const cat = new MidnightBehavior(player, undefined, stats), target = foe(cat.position.x + 30, cat.position.y, 10000);
     let hits = 0;
-    cat.update(600, player, [target], () => hits++);
-    for (let elapsed = 0; elapsed < 4000; elapsed += 10) cat.update(10, player, [target], () => hits++);
-    return hits;
-  };
-  assert.ok(strikes(10) > strikes(0));
+    const update = delta => cat.update(delta, player, [target], () => hits++);
+    update(600);
+    assert.equal(cat.swatSerial, 1);
+    update(b.midnightSwatHitMs - 1);
+    assert.equal(hits, 0);
+    update(1);
+    assert.equal(hits, 1);
+    update(b.midnightSwatDurationMs - b.midnightSwatHitMs);
+    update(b.midnightCooldownMs - b.midnightSwatDurationMs - 1);
+    assert.equal(cat.swatSerial, 1);
+    update(1);
+    assert.equal(cat.swatSerial, 2);
+  }
 });
 
 test('each wanderer brings exactly one companion, and never the others', () => {

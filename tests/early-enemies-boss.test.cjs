@@ -390,7 +390,6 @@ test('Mystery scales with mysteryRank and pre-Lv10 stampedes use fawns', () => {
     companionRank: 0,
     mysteryRank: 1,
     mysteryDamage: 40,
-    mysteryCooldownMs: 1000,
     mysteryPounceRange: 400,
     mysteryReturnSpeed: 260,
     health: 100,

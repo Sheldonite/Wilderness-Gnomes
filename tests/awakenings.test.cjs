@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { GameManager } = require('../artifacts/ability-tests/game/core/GameManager.js');
 const { AbilitySimulation } = require('../artifacts/ability-tests/game/core/AbilitySimulation.js');
 const { ProjectileFlight } = require('../artifacts/ability-tests/game/core/ProjectileFlight.js');
-const { nextPounceTarget, pounceTargetLimit, pounceCooldownScale } = require('../artifacts/ability-tests/game/core/PounceChain.js');
+const { nextPounceTarget, pounceTargetLimit } = require('../artifacts/ability-tests/game/core/PounceChain.js');
 const { UpgradeSystem } = require('../artifacts/ability-tests/game/systems/UpgradeSystem.js');
 const { ABILITY_IDS, ABILITIES, AWAKENING_NAMES, ASCENSION_NAMES, MAX_ABILITY_RANK, ASCENSION_PLAYER_LEVEL } = require('../artifacts/ability-tests/game/config/abilities.js');
 
@@ -206,15 +206,11 @@ test('Harvest Wind pulls every frame and stacks a capped, expiring bonus; Gale H
   assert.equal(sim.harvestBonus, 0, 'no bonus below the awakening');
 });
 
-test('Feral Frenzy and Bloodlust cap pounces at five targets and retain their cooldown bonuses', () => {
+test('Feral Frenzy and Bloodlust cap pounces at five targets, with greater damage at ascension', () => {
   assert.equal(pounceTargetLimit(0), 1);
   assert.equal(pounceTargetLimit(1), 2);
   assert.equal(pounceTargetLimit(5), 5);
   assert.equal(pounceTargetLimit(10), 5);
-  assert.equal(pounceCooldownScale(5, 80, 100), ABILITIES.pounce.frenzy[0].cooldownScale);
-  assert.equal(pounceCooldownScale(5, 40, 100), 1);
-  assert.equal(pounceCooldownScale(10, 5, 100), ABILITIES.pounce.frenzy[1].cooldownScale, 'bloodlust ignores health');
-  assert.equal(pounceCooldownScale(3, 100, 100), 1);
   const pack = [100, 135, 170, 205, 240, 275].map(x => enemy(x));
   const hit = count => new Set(pack.slice(0, count).map(target => target.id));
   assert.equal(nextPounceTarget(1, hit(2), pack[1].position, origin, 420, pack), undefined);

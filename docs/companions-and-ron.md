@@ -4,12 +4,12 @@
 
 Each wanderer travels with one bound companion from the first step of every run.
 
-| Wanderer | Companion | What it does |
-|---|---|---|
-| Nick (wizard) | Mystery | Pounces on whatever comes near |
-| Hailey | Midnight | Swats a whole arc of foes flat |
-| Sheldon | Frankie | Circles overhead and stoops on the unwary |
-| Ron | Tobias | A bluefin tuna who swims through the air and torpedoes trouble |
+| Wanderer | Companion | What it does | Attack cooldown |
+|---|---|---|---|
+| Nick (wizard) | Mystery | Pounces on whatever comes near | 1,100 ms from the end of the pounce chain |
+| Hailey | Midnight | Swats a whole arc of foes flat | 850 ms from the start of the swat |
+| Sheldon | Frankie | Circles overhead and stoops on the unwary | 1,700 ms per bird from the end of its dive |
+| Ron | Tobias | A bluefin tuna who swims through the air and torpedoes trouble | 1,450 ms from the end of the dart chain |
 
 The binding lives in `COMPANION_BY_CHARACTER` in `src/game/config/companions.ts`, and each
 character definition carries its own `companionId`.
@@ -18,21 +18,21 @@ character definition carries its own `companionId`.
 
 Every companion starts at rank 1 of 10. The companion's rank matches the wanderer's level
 through level 10 and stays at rank 10 for the rest of the run. Growth is automatic, including
-when the wanderer skips an upgrade choice.
+when the wanderer skips an upgrade choice. Attack cooldowns stay fixed across ranks and ignore
+attack-speed buffs.
 
-- **Mystery** can hit two targets per chain at rank 1 and up to five from rank 5 onward. Her pounce
-  cooldown starts when the chain ends. Feral Frenzy at rank 5 and Bloodlust at rank 10 improve
-  her recovery and chained damage.
-- **Midnight** swats harder, farther, and more often with each rank. She sweeps a wider arc at
+- **Mystery** can hit two targets per chain at rank 1 and up to five from rank 5 onward. Feral
+  Frenzy at rank 5 and Bloodlust at rank 10 improve her chained damage.
+- **Midnight** swats harder and farther with each rank. She sweeps a wider arc at
   rank 5 and hits all around her at rank 10.
 - **Frankie** starts with one buzzard and adds a bird at ranks 2, 4, 6, and 8. Gale Stoop
-  unlocks at rank 5 and Skypack Frenzy unlocks at rank 10.
-- **Tobias** hits harder and darts more often. Tidal Wake unlocks at rank 5 and Leviathan
-  Surge unlocks at rank 10.
+  adds splash damage at rank 5. Skypack Frenzy raises the feather damage cap at rank 10.
+- **Tobias** hits harder with each rank. Tidal Wake adds splash damage at rank 5, and Leviathan
+  Surge lets him chain darts at rank 10.
 
 The HUD shows the current rank out of 10 and fills one pip per rank. Hover over the badge for
 the next growth level and current effects. The level-up panel announces each rank gained during
-the run, and the pause menu lists the companion's current effects.
+the run, and the pause menu lists the companion's current effects and attack cooldown.
 
 ## Ron, the Festive Bard
 

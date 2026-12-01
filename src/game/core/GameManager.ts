@@ -107,7 +107,6 @@ export class GameManager {
       frankieCount: companionId === 'frankie' ? frankieBirdsForRank(0) : 0,
       frankieFeatherBonus: 0,
       mysteryDamage: BALANCE.companion.mysteryDamage * bonuses.mysteryDamageMultiplier,
-      mysteryCooldownMs: BALANCE.companion.mysteryCooldownMs,
       mysteryPounceRange: BALANCE.companion.mysteryPounceRange,
       mysteryReturnSpeed: BALANCE.companion.mysteryReturnSpeed,
       shoutAttackSpeedBonus: 0,
@@ -138,7 +137,6 @@ export class GameManager {
     const power = companionPower(rank);
     const bonuses = this.marketBonuses;
     stats.mysteryDamage = BALANCE.companion.mysteryDamage * power * bonuses.mysteryDamageMultiplier;
-    stats.mysteryCooldownMs = Math.round(BALANCE.companion.mysteryCooldownMs / (1 + .03 * rank));
     stats.mysteryPounceRange = Math.round(BALANCE.companion.mysteryPounceRange * (1 + .02 * rank));
     if (stats.hasFrankieCompanion) stats.frankieCount = frankieBirdsForRank(rank);
     if (announceGrowth && grew) this.companionGrewTo = rank;

@@ -394,7 +394,10 @@ export class UIManager {
     const arm = (WEAPONS as Record<string, (typeof WEAPONS)['spell'] | undefined>)[this.gameManager.playerStats.weaponId] ?? WEAPONS.spell;
     list.insertAdjacentHTML('beforeend', `<p class="companion-journal">${icon(arm.icon)} ${arm.name} · ${arm.shortTrait}</p>`);
     const stats = this.gameManager.playerStats;
-    list.insertAdjacentHTML('beforeend', `<p class="companion-journal">${icon('paw')} ${COMPANION_NAMES[stats.companionId]} · Rank ${stats.companionRank}/${MAX_COMPANION_RANK} · ${describeCompanionRank(stats.companionId, stats.companionRank, stats)}</p>`);
+    const { companionId, companionRank } = stats;
+    const companionCooldownSeconds = BALANCE.companion[`${companionId}CooldownMs`] / 1000;
+    const companionEffects = describeCompanionRank(companionId, companionRank, stats);
+    list.insertAdjacentHTML('beforeend', `<p class="companion-journal">${icon('paw')} ${COMPANION_NAMES[companionId]} · Rank ${companionRank}/${MAX_COMPANION_RANK} · ${companionEffects} · ${companionCooldownSeconds}s ${companionId === 'frankie' ? 'cooldown per bird' : 'cooldown'}</p>`);
     if (this.options?.audioSettings) list.append(createAudioSettings(this.options.audioSettings));
     const owned = ownedUpgrades(stats);
     if (owned.length) list.insertAdjacentHTML('beforeend', `<div class="ability-journal" role="region" tabindex="0" aria-label="Your upgrades">${owned.map(id => {

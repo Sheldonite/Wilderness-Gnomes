@@ -689,7 +689,7 @@ test('Frankie Rank 5 Gale Stoop and Rank 10 Skypack Frenzy awakenings work and u
   assert.equal(hits5.some(h => h.id === 3), false);
   assert.ok(flock5.gustBursts.length >= 1);
 
-  // Rank 10: 25% faster dive cooldown + feather cap raised to 60
+  // Rank 10: feather cap raised to 60.
   const gm10 = new GameManager('spell', undefined, 'sheldon');
   gm10.level = 10;
   gm10.syncCompanionToLevel();
@@ -703,14 +703,6 @@ test('Frankie Rank 5 Gale Stoop and Rank 10 Skypack Frenzy awakenings work and u
   flock10.update(20, { x: 0, y: 0 }, [fEnemy], () => undefined);
   assert.equal(gm10.playerStats.frankieFeatherBonus, 60);
   assert.equal(flock10.damage, BALANCE.companion.frankieDamage + 60);
-
-  // Check faster cooldown after diving strike at rank 10
-  for (let i = 0; i < 50; i += 1) {
-    flock10.update(40, { x: 0, y: 0 }, [fEnemy], () => undefined);
-    if (flock10.birds[0].state === 'returning') break;
-  }
-  assert.equal(flock10.birds[0].state, 'returning');
-  assert.ok(flock10.birds[0].cooldownMs <= Math.round(BALANCE.companion.frankieCooldownMs * 0.75));
 });
 
 test('Tobias Rank 5 Tidal Wake and Rank 10 Leviathan Surge awakenings work and update copy', () => {

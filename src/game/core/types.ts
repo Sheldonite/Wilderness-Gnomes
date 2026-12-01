@@ -67,7 +67,6 @@ export interface PlayerStats {
   frankieCount: number;
   frankieFeatherBonus: number;
   mysteryDamage: number;
-  mysteryCooldownMs: number;
   mysteryPounceRange: number;
   mysteryReturnSpeed: number;
   /** Inspiring Shout: multipliers the shout is currently granting, refreshed each frame. */

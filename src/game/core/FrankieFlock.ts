@@ -100,8 +100,7 @@ export class FrankieFlock {
         bird.diveAgeMs += deltaMs;
         const target = enemies.find(enemy => enemy.id === bird.targetId && !enemy.isDead);
         if (!target || bird.diveAgeMs > b.frankieDiveTimeoutMs) {
-          bird.state = 'returning';
-          bird.targetId = undefined;
+          this.finishDive(bird);
         } else {
           this.fly(bird, target.position, b.frankieDiveSpeed, deltaMs);
           if (distanceSq(bird.position, target.position) <= (b.frankieHitRadius + target.radius) ** 2) {
@@ -123,11 +122,7 @@ export class FrankieFlock {
                 expiresAt: this.elapsedMs + 280
               });
             }
-            bird.state = 'returning';
-            bird.cooldownMs = this.stats.companionRank >= 10
-              ? Math.round(b.frankieCooldownMs * b.frankieFrenzyCooldownScale)
-              : b.frankieCooldownMs;
-            bird.targetId = undefined;
+            this.finishDive(bird);
           }
         }
         continue;
@@ -171,6 +166,12 @@ export class FrankieFlock {
     }
     this.feathers = this.feathers.filter(feather => !feather.isCollected && this.elapsedMs < feather.expiresAt);
     this.gustBursts = this.gustBursts.filter(gust => this.elapsedMs < gust.expiresAt);
+  }
+
+  private finishDive(bird: FrankieBird): void {
+    bird.state = 'returning';
+    bird.cooldownMs = BALANCE.companion.frankieCooldownMs;
+    bird.targetId = undefined;
   }
 
   private slot(player: Vector2Like, index: number, count: number): Vector2Like {

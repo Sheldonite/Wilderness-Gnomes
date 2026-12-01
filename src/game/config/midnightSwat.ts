@@ -6,7 +6,7 @@ export function midnightSwatPower(rank: number) {
   return {
     damage: BALANCE.companion.midnightDamage + r * 16,
     range: BALANCE.companion.midnightSwatRange + r * 3,
-    cooldownMs: BALANCE.companion.midnightCooldownMs - r * 25,
+    cooldownMs: BALANCE.companion.midnightCooldownMs,
     arcDegrees: r >= 10 ? 360 : r >= 5 ? 180 : 120
   };
 }

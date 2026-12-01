@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { GameManager } = require('../artifacts/ability-tests/game/core/GameManager.js');
 const { UpgradeSystem } = require('../artifacts/ability-tests/game/systems/UpgradeSystem.js');
+const { FrankieFlock } = require('../artifacts/ability-tests/game/core/FrankieFlock.js');
 const { TobiasSwim } = require('../artifacts/ability-tests/game/core/TobiasSwim.js');
 const { COMPANION_BY_CHARACTER, COMPANION_LEVELS_PER_RANK, MAX_COMPANION_RANK, companionPower,
   companionRankForLevel, frankieBirdsForRank, levelForCompanionRank } = require('../artifacts/ability-tests/game/config/companions.js');
@@ -70,13 +71,12 @@ test('levelling grows all four companions through rank ten and announces each ra
   }
 });
 
-test('Mystery grows stronger and quicker with rank, without any upgrade being picked', () => {
+test('Mystery grows stronger with rank, without any upgrade being picked', () => {
   const game = new GameManager('spell', undefined, 'wizard'), stats = game.playerStats;
-  const baseDamage = stats.mysteryDamage, baseCooldown = stats.mysteryCooldownMs;
+  const baseDamage = stats.mysteryDamage;
   game.level = 10; game.syncCompanionToLevel();
   assert.equal(stats.companionRank, MAX_COMPANION_RANK);
   assert.ok(stats.mysteryDamage > baseDamage * 2, `${stats.mysteryDamage} vs ${baseDamage}`);
-  assert.ok(stats.mysteryCooldownMs < baseCooldown);
   assert.equal(Object.keys(stats.upgradeCounts).length, 0);
 });
 
@@ -85,6 +85,63 @@ test('Frankie flies alone at rank 1 and reaches the full flock by rank 8', () =>
   assert.equal(frankieBirdsForRank(2), 2);
   assert.equal(frankieBirdsForRank(8), BALANCE.companion.frankieMaxBirds);
   assert.equal(frankieBirdsForRank(10), BALANCE.companion.frankieMaxBirds);
+});
+
+function companionWithHaste(character, rank) {
+  const game = new GameManager('spell', undefined, character);
+  game.level = rank;
+  game.syncCompanionToLevel();
+  const stats = game.playerStats;
+  stats.shoutAttackSpeedBonus = .55;
+  stats.shrineAttackSpeedBonus = .25;
+  stats.weaponCooldownMs = 160;
+  return stats;
+}
+
+test('each of Frankie’s buzzards uses the fixed cooldown between stoops, even with haste', () => {
+  const player = { x: 0, y: 0 };
+  const cooldown = BALANCE.companion.frankieCooldownMs;
+  for (const rank of [1, 10]) {
+    const stats = companionWithHaste('sheldon', rank);
+    const flock = new FrankieFlock(stats);
+    const enemies = Array.from({ length: stats.frankieCount }, (_, i) => {
+      const angle = i / stats.frankieCount * 2 * Math.PI;
+      return foe(160 * Math.cos(angle), 160 * Math.sin(angle), 10000);
+    });
+    const landedAt = new Map();
+    const repeated = new Set();
+    for (let elapsed = 10; elapsed <= 6000 && repeated.size < stats.frankieCount; elapsed += 10) {
+      const before = flock.birds.map(bird => bird.state);
+      flock.update(10, player, enemies, damage);
+      flock.birds.forEach((bird, index) => {
+        if (repeated.has(bird)) return;
+        if (before[index] === 'diving' && bird.state === 'returning') {
+          assert.equal(bird.cooldownMs, cooldown);
+          landedAt.set(bird, elapsed);
+        }
+        if (before[index] === 'orbiting' && bird.state === 'diving' && landedAt.has(bird)) {
+          assert.equal(elapsed - landedAt.get(bird), cooldown, `bird ${index + 1} at rank ${rank}`);
+          repeated.add(bird);
+        }
+      });
+    }
+    assert.equal(repeated.size, stats.frankieCount, `every bird struck and started another stoop at rank ${rank}`);
+  }
+});
+
+test('Frankie starts the same cooldown when a stoop loses its target', () => {
+  const player = { x: 0, y: 0 };
+  const flock = new FrankieFlock(companionWithHaste('sheldon', 1));
+  const prey = foe(160, 0);
+  flock.update(16, player, [prey], damage);
+  const [bird] = flock.birds;
+  assert.equal(bird.state, 'diving');
+  flock.update(16, player, [], damage);
+  assert.equal(bird.state, 'returning');
+  flock.update(BALANCE.companion.frankieCooldownMs - 1, player, [prey], damage);
+  assert.equal(bird.state, 'orbiting');
+  flock.update(1, player, [prey], damage);
+  assert.equal(bird.state, 'diving');
 });
 
 test('Tobias cruises beside Ron, torpedoes a nearby foe, then drifts back', () => {
@@ -124,4 +181,24 @@ test('Tobias hits harder at higher companion rank and leaves a trail of stirred 
   // Wakes expire rather than piling up forever.
   for (let i = 0; i < 600; i++) tuna.update(16, player, [], damage);
   assert.ok(tuna.wakes.length < 20, `wake count stayed bounded (${tuna.wakes.length})`);
+});
+
+test('Tobias keeps a fixed cooldown after a hit or an aborted attack, even with haste', () => {
+  const player = { x: 0, y: 0 };
+  const cooldown = BALANCE.companion.tobiasCooldownMs;
+  for (const [rank, connects] of [[1, true], [10, true], [10, false]]) {
+    const tuna = new TobiasSwim(companionWithHaste('ron', rank));
+    const prey = foe(160, 0);
+    tuna.update(16, player, [prey], damage);
+    assert.equal(tuna.state, 'darting');
+    for (let i = 0; tuna.darting && i < 40; i++) {
+      tuna.update(16, player, connects ? [prey] : [], damage);
+    }
+    assert.equal(tuna.state, 'returning');
+    assert.equal(prey.health < 1000, connects);
+    tuna.update(cooldown - 1, player, [prey], damage);
+    assert.equal(tuna.state, 'cruising');
+    tuna.update(1, player, [prey], damage);
+    assert.equal(tuna.state, 'darting');
+  }
 });

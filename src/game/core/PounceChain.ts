@@ -14,14 +14,6 @@ export function chainDamageScale(rank: AbilityRank): number {
   return ABILITIES.pounce.damageScale[rank];
 }
 
-/** Feral Frenzy / Bloodlust: pounce cooldown multiplier for the player's current health. */
-export function pounceCooldownScale(rank: AbilityRank, health: number, maxHealth: number): number {
-  const t = awakeningTier(rank);
-  if (t < 0) return 1;
-  const f = ABILITIES.pounce.frenzy[t];
-  return health > maxHealth * f.healthFraction ? f.cooldownScale : 1;
-}
-
 export function nextPounceTarget<T extends CombatTarget>(rank: AbilityRank, hitIds: ReadonlySet<number>,
   origin: Vector2Like, player: Vector2Like, playerRange: number, enemies: T[]): T | undefined {
   if (hitIds.size >= pounceTargetLimit(rank)) return undefined;

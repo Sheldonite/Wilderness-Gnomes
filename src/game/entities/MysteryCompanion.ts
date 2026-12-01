@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 import { LOOK } from '../config/presentation';
 import { BALANCE } from '../config/balance';
 import type { DealDamage } from '../core/CombatResolver';
-import { chainDamageScale, nextPounceTarget, pounceCooldownScale } from '../core/PounceChain';
+import { chainDamageScale, nextPounceTarget } from '../core/PounceChain';
 import {
   MYSTERY_POUNCE_ANIMATION_BY_DIRECTION,
   MYSTERY_SPRITE_KEY,
@@ -118,7 +118,7 @@ export class MysteryCompanion {
     }
   }
 
-  /** Mystery's chained pounces and her frenzy grow with her companion rank (the player's level). */
+  /** Mystery's chained pounces grow with her companion rank (the player's level). */
   private get companionRank(): AbilityRank {
     return Math.max(0, Math.min(10, Math.floor(this.stats.companionRank))) as AbilityRank;
   }
@@ -137,8 +137,7 @@ export class MysteryCompanion {
   }
 
   private beginReturn(): void {
-    const { health, maxHealth, mysteryCooldownMs } = this.stats;
-    this.cooldownRemainingMs = mysteryCooldownMs * pounceCooldownScale(this.companionRank, health, maxHealth);
+    this.cooldownRemainingMs = BALANCE.companion.mysteryCooldownMs;
     this.state = 'returning';
     this.target = undefined;
     this.hasHitThisPounce = false;

@@ -222,9 +222,8 @@ export const BALANCE = {
     frankieFeatherLifeMs: 18000,
     frankieFeatherBonus: 2,
     frankieFeatherCap: 40,
-    /** Rank 10 Skypack Frenzy raises feather cap and hastens dive cooldown by 25%. */
+    /** Rank 10 Skypack Frenzy raises the feather bonus cap. */
     frankieAscendedFeatherCap: 60,
-    frankieFrenzyCooldownScale: 0.75,
     /** Rank 5 Gale Stoop adds splash damage in a gust around diving hits. */
     frankieGustRadius: 70,
     frankieGustDamageRatio: 0.5,

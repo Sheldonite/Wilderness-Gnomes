@@ -68,9 +68,7 @@ export class TobiasSwim {
       this.dartAgeMs += deltaMs;
       const target = enemies.find(enemy => enemy.id === this.targetId && !enemy.isDead);
       if (!target || this.dartAgeMs > b.tobiasDartTimeoutMs) {
-        this.state = 'returning';
-        this.targetId = undefined;
-        this.chainsRemaining = 0;
+        this.finishDart();
       } else {
         this.swim(target.position, b.tobiasDartSpeed, deltaMs);
         if (distanceSq(this.position, target.position) <= (b.tobiasHitRadius + target.radius) ** 2) {
@@ -84,10 +82,7 @@ export class TobiasSwim {
             this.targetId = nextChain.id;
             this.dartAgeMs = 0;
           } else {
-            this.state = 'returning';
-            this.cooldownMs = Math.round(b.tobiasCooldownMs / (1 + .04 * this.stats.companionRank));
-            this.targetId = undefined;
-            this.chainsRemaining = 0;
+            this.finishDart();
           }
         }
       }
@@ -119,6 +114,13 @@ export class TobiasSwim {
     }
     this.wakes = this.wakes.filter(wake => this.elapsedMs < wake.expiresAt);
     this.splashRings = this.splashRings.filter(ring => this.elapsedMs < ring.expiresAt);
+  }
+
+  private finishDart(): void {
+    this.state = 'returning';
+    this.cooldownMs = BALANCE.companion.tobiasCooldownMs;
+    this.targetId = undefined;
+    this.chainsRemaining = 0;
   }
 
   private applyHit(target: CombatTarget, enemies: CombatTarget[], damage: DealDamage): void {

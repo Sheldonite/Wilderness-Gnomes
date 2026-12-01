@@ -78,15 +78,14 @@ export const ABILITIES = {
     harvest: [{ bonusPerCrystal: .015, maxBonus: .4, durationMs: 12000, healPerCrystal: 0 },
               { bonusPerCrystal: .025, maxBonus: .75, durationMs: 15000, healPerCrystal: 1 }] },
   /** Mystery's pounce chain, indexed by her companion rank (not an upgrade card). */
-  pounce: { range: 180, maxTargets: 5, damageScale: [0, .6, .8, 1, 1.1, 1.2, 1.25, 1.3, 1.35, 1.4, 1.5],
-    frenzy: [{ cooldownScale: .4, healthFraction: .5 }, { cooldownScale: .35, healthFraction: 0 }] },
+  pounce: { range: 180, maxTargets: 5, damageScale: [0, .6, .8, 1, 1.1, 1.2, 1.25, 1.3, 1.35, 1.4, 1.5] },
   /** Ron: a wide ribbon arc in the way he faces, throwing foes back. */
   ribbon: { cooldownMs: 2600, arcDegrees: 150, range: 210,
     damage: [0, 26, 34, 42, 50, 74, 80, 86, 92, 98, 140],
     knockback: [0, 120, 132, 144, 156, 210, 218, 226, 234, 242, 320],
     cyclone: [{ arcDegrees: 360, range: 250, echoMs: 420, echoDamage: .6 },
               { arcDegrees: 360, range: 320, echoMs: 320, echoDamage: 1 }] },
-  /** Ron: a rallying call that quickens him and his companion for a few seconds. */
+  /** Ron: a rallying call that boosts his weapon attack and movement speeds. */
   shout: { cooldownMs: 9000, durationMs: 4000,
     attackSpeed: [0, .12, .16, .2, .24, .34, .36, .38, .4, .42, .55],
     moveSpeed: [0, .08, .1, .12, .14, .2, .21, .22, .23, .24, .32],
