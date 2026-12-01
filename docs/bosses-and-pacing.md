@@ -5,8 +5,8 @@ This rebalance makes boss fights last and keeps the late game dangerous without 
 ## Every boss
 
 - The Squirrel Chief starts the sequence after 60 seconds of active play. Defeat starts a fresh 60-second countdown for the next boss. After King Rumbles' victory, choosing **Keep wandering** starts Siltbeak's countdown. Pauses and upgrade screens stop the countdown. Encore bosses use the same interval.
-- Health scales with the run clock (`health + healthPerMinute x minutes`, see `scaledBossHealth`). The Oven starts at 3,800 (+80/min), Wonky at 15,000 (+300/min), and King Rumbles at 30,000 (+450/min).
-- Bosses deal their own contact damage.
+- Each boss gains 1.5% of its base health per player level above 1. Encore health multipliers apply after level scaling. The Oven has 3,800 base health, Wonky has 15,000, and King Rumbles has 30,000.
+- Contact, projectiles, and special attacks gain 1.25% damage per player level above 1, up to 30%, before market and Encore modifiers. Both health and damage use the player's level when the boss spawns and stay at that scale for the fight.
 - Knockback, pulls, crowd shoving and roots do not move a boss, and slows never take them below 70% speed (`BALANCE.boss.slowFloor`).
 - Bosses arrive in the open woods. Existing enemies stay, regular waves continue, and the compass points to a living boss offscreen. XP, level-ups, and chest upgrades work during the fight.
 
@@ -41,7 +41,7 @@ A great buzzard in a little gold crown, in pixel art seen from above as he soars
 
 ### Buzzard enemies (level 25 onward)
 
-From level 25, one spawn in five is a buzzard. They fly straight at the player over scenery (`core/BuzzardFlight.ts`). When close and ready, one hovers with wings raised for about half a second (the tell), then swoops along the line it locked (20 damage instead of 14). It climbs away, then comes round again after a cooldown. 110 health, worth 26 crystals, and they can be elites. `?review=buzzard` has a **Send buzzards** button.
+From level 25, one spawn in five is a buzzard. They fly straight at the player over scenery (`core/BuzzardFlight.ts`). When close and ready, one hovers with wings raised for about half a second (the tell), then swoops along the line it locked (20 base damage versus 14 for contact). It climbs away, then comes round again after a cooldown. Buzzards have 110 base health, are worth 26 crystals, and can be elites. `?review=buzzard` has a **Send buzzards** button.
 
 ## King Rumbles, the final story boss
 
@@ -53,7 +53,9 @@ The lantern-carrying heron appears once after **Keep wandering**, before Oven En
 
 ## Between bosses
 
-- **Speed** rises 6/min but is capped at +40% of each creature's base, so nothing outruns the base player. **Contact damage** rises 4%/min instead.
+- **Health** gains 3 points per player level above 1 plus 2 points per active run minute, based on the level and time when the enemy spawns.
+- **Damage** gains 3% per player level above 1, up to 75%, based on the level when the enemy spawns. This applies to contact, acorns, rolls, and swoops.
+- **Speed** rises 6/min but is capped at +40% of each creature's base, so nothing outruns the base player.
 - **Crystals by creature:** squirrel 8, grey 10, fawn 8, doe 14, buck 30, armadillo 35. Bigger crystals look bigger.
 - From level 10, 30% of spawns are still squirrels.
 - From minute 6 each spawn tick brings 2 creatures, and 3 from minute 10.

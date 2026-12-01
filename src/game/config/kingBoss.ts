@@ -3,7 +3,7 @@
  * He curls up and rolls, digging in to change direction before he sprays shell shards.
  */
 export const KING = {
-  name: 'King Rumbles', health: 30000, healthPerMinute: 450, contactDamage: 26,
+  name: 'King Rumbles', health: 30000, contactDamage: 26,
   radius: 34, speed: 70, standOff: 230, spawnDistance: 360, introductionMs: 2000,
   curlMs: 900, enragedCurlMs: 600,
   rollSpeed: 650, rollDamage: 30, rollKnockback: 170,

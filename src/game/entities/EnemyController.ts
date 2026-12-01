@@ -22,6 +22,7 @@ import type { Vector2Like } from '../core/types';
 import { RangedSquirrelBehavior } from '../core/SquirrelBehavior';
 import { ArmadilloBehavior } from '../core/ArmadilloBehavior';
 import { BuzzardFlight } from '../core/BuzzardFlight';
+import { enemyDamageMultiplier, scaledEnemyHealth } from '../core/EnemyScaling';
 import { FRANKIE_DIVE_KEY, FRANKIE_FLAP_KEY, FRANKIE_SPRITE_KEY } from '../config/frankieKeys';
 import { clampToArena, distanceSq, normalize, spriteHeading } from '../utils/math';
 
@@ -129,11 +130,6 @@ export function speedBonus(baseSpeed: number, minutes: number): number {
   return Math.min(baseSpeed * BALANCE.enemy.maxSpeedBonus, BALANCE.enemy.speedPerMinute * Math.max(0, minutes));
 }
 
-/** Contact damage multiplier for a creature that arrived after this many minutes. */
-export function contactScale(minutes: number): number {
-  return 1 + BALANCE.enemy.damagePerMinute * Math.max(0, minutes);
-}
-
 interface VariantProfile {
   textureKey: string;
   walkAnimations: Record<string, string>;
@@ -171,7 +167,7 @@ export class EnemyController {
   readonly id = nextEnemyId++;
   readonly radius: number;
   private readonly baseContact: number;
-  private readonly contactMultiplier: number;
+  private readonly damageMultiplier: number;
   readonly sprite: Phaser.GameObjects.Sprite;
   health: number;
   /** Health at full strength, for boss bars and elite scaling. */
@@ -205,7 +201,7 @@ export class EnemyController {
     this.profile = profile;
     this.radius = appearance?.radius ?? profile.radius;
     this.baseContact = profile.contactDamage;
-    this.contactMultiplier = contactScale(difficultyMinutes) * (1 + Math.max(0, playerLevel - 1) * BALANCE.enemy.damagePerLevel);
+    this.damageMultiplier = enemyDamageMultiplier(playerLevel);
     this.isBoss = Boolean(appearance?.boss);
     this.bossContact = appearance?.boss?.contactDamage;
     this.scale = appearance?.scale ?? profile.scale;
@@ -217,7 +213,7 @@ export class EnemyController {
     this.sprite.setScale(this.scale);
     this.sprite.play(appearance?.animation ?? this.walkAnimations['0,1']);
     scene.events.emit('presentation:actor', this.sprite, appearance?.shadow);
-    this.health = this.maxHealth = Math.round(profile.health + difficultyMinutes * BALANCE.enemy.healthPerMinute);
+    this.health = this.maxHealth = scaledEnemyHealth(profile.health, playerLevel, difficultyMinutes);
     if (profile.ranged) this.ranged = new RangedSquirrelBehavior();
     if (variant === 'armadillo') this.armadillo = new ArmadilloBehavior();
     if (variant === 'scout' && !appearance) this.setBaseTint(SCOUT_STYLE.tint);
@@ -238,7 +234,15 @@ export class EnemyController {
     const base = this.armadillo?.rolling ? BALANCE.armadillo.rollDamage
       : this.hedgehog?.rolling ? BALANCE.hedgehog.rollDamage
       : this.flight?.swooping ? BALANCE.buzzard.swoopDamage : this.baseContact;
-    return Math.round(base * this.contactMultiplier * (this.elite ? BALANCE.elite.damageMultiplier : 1));
+    return this.scaledDamage(base);
+  }
+
+  get acornDamage(): number {
+    return this.scaledDamage(BALANCE.rangedEnemy.acornDamage);
+  }
+
+  private scaledDamage(base: number): number {
+    return Math.round(base * this.damageMultiplier * (this.elite ? BALANCE.elite.damageMultiplier : 1));
   }
 
   /** Crystals this creature is worth when it falls. */

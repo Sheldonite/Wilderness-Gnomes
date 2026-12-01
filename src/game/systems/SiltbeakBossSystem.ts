@@ -3,7 +3,7 @@ import { BALANCE } from '../config/balance';
 import { LOOK, reducedMotion } from '../config/presentation';
 import { SILTBEAK } from '../config/siltbeakBoss';
 import { SILTBEAK_DEFEAT_POSE_MS, SILTBEAK_FOOT, SILTBEAK_SCALE, SILTBEAK_TEXTURE } from '../config/siltbeakSprite';
-import { scaledBossHealth } from '../core/BossSchedule';
+import { scaledBossHealth } from '../core/EnemyScaling';
 import type { GameManager } from '../core/GameManager';
 import type { SceneryNavigation } from '../core/SceneryNavigation';
 import { backwashStrips, SiltbeakEncounter, type SiltbeakMudPatch } from '../core/SiltbeakEncounter';
@@ -72,7 +72,7 @@ export class SiltbeakBossSystem {
 
     const clearing = this.placeClearing(player);
     this.drawClearing(clearing);
-    const health = Math.round(scaledBossHealth(SILTBEAK.health, SILTBEAK.healthPerMinute, this.game.getDifficultyMinutes()) * healthMultiplier);
+    const health = scaledBossHealth(SILTBEAK.health, this.game.level, healthMultiplier);
     this.encounter = new SiltbeakEncounter(clearing.patches);
     this.boss = new SiltbeakBoss(this.scene, clearing.spawn, this.navigation, this.encounter, health);
     enemies.push(this.boss);

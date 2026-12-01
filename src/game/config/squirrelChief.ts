@@ -2,7 +2,6 @@
 export const SQUIRREL_CHIEF = {
   name: 'Squirrel Chief',
   health: 1100,
-  healthPerMinute: 0,
   contactDamage: 16,
   radius: 26,
   speed: 105,

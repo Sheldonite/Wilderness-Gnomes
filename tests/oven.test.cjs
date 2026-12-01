@@ -207,7 +207,6 @@ test('the Oven system only spawns on request and starts a fresh encounter after 
 test('OVEN constants preserve fast tactical tuning and recovery windows', () => {
   assert.equal(OVEN.name, 'Oven');
   assert.equal(OVEN.health, 3800);
-  assert.equal(OVEN.healthPerMinute, 80);
   assert.equal(OVEN.speed, 96);
   assert.equal(OVEN.hotSpeedMultiplier, 1.25);
   assert.equal(OVEN.standOff, 135);

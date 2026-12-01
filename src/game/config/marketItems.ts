@@ -42,7 +42,9 @@ export interface MarketItem {
   cosmeticSlot?: CosmeticSlot;
   /** Currency required to purchase ranks; defaults to `'gold'`. */
   currency?: MarketCurrency;
-  /** What each purchased rank adds to future runs. */
+  /** Cumulative bonus at level 25, in the item's displayed units. */
+  track?: { bonusPer25Levels: number };
+  /** What the item adds to future runs. */
   effect: string;
   prices: readonly number[];
   maxRank: number;
@@ -57,6 +59,20 @@ export const MARKET_VENDORS: readonly MarketVendor[] = [
   { id: 'curios', name: 'Curios & Charms', keeper: 'Wren', tagline: 'Rare rocks & companion charms', greeting: 'Bring me rare rocks from the woods, or pick a charm for your companion.', accent: 0xa7b4eb }
 ];
 
+export const MARKET_MILESTONE_INTERVAL = 5;
+export const MARKET_LEGACY_RANK_LEVELS = 25;
+const MARKET_TRACK_MAX_LEVEL = 100;
+const MILESTONE_BONUS_WEIGHT = 4;
+const LEGACY_RANK_WEIGHT = MARKET_LEGACY_RANK_LEVELS / MARKET_MILESTONE_INTERVAL
+  * (MARKET_MILESTONE_INTERVAL - 1 + MILESTONE_BONUS_WEIGHT);
+const MARKET_TRACK_BASE_PRICES = [1, 1, 2, 3, 4];
+const MARKET_TRACK_PRICES: readonly number[] = Object.freeze(Array.from({ length: MARKET_TRACK_MAX_LEVEL }, (_, index) => {
+  const level = index + 1;
+  const premium = level > MARKET_MILESTONE_INTERVAL && level % MARKET_MILESTONE_INTERVAL === 0 ? 1 : 0;
+  return MARKET_TRACK_BASE_PRICES[Math.floor(index / 20)] + premium;
+}));
+const MARKET_TRACK_STOCK = { prices: MARKET_TRACK_PRICES, maxRank: MARKET_TRACK_MAX_LEVEL } as const;
+
 export const MARKET_ITEMS: readonly MarketItem[] = [
   { id: 'unlock-crossbow', vendorId: 'forge', kind: 'weapon', name: 'Heartwood Crossbow', description: 'A new arm for any wanderer. Bolts pierce through enemies.', effect: 'Permanent weapon unlock.', prices: [15], maxRank: 1, icon: 'blade', accent: 0xef9d64 },
   { id: 'unlock-boomerang', vendorId: 'forge', kind: 'weapon', name: 'Timber Boomerang', description: 'A carved hickory arc that sweeps through packs and curves back to your hand.', effect: 'Permanent weapon unlock.', prices: [20], maxRank: 1, icon: 'blade', accent: 0xd8a862 },
@@ -66,19 +82,59 @@ export const MARKET_ITEMS: readonly MarketItem[] = [
   { id: 'glitter-trail', vendorId: 'outfitter', kind: 'cosmetic', cosmeticSlot: 'trail', name: 'Glitter Trail', description: 'Leave a twinkling trail of gold, pink and lilac as you walk.', effect: 'Trail slot · Visual only. Stacks with aura & buddy.', prices: [5], maxRank: 1, icon: 'charm', accent: 0xf3b5e6 },
   { id: 'jawa-buddy', vendorId: 'outfitter', kind: 'cosmetic', cosmeticSlot: 'buddy', name: 'Wandering Buddy', description: 'A tiny friend in a navy cloak, with glowing eyes and a cheerful little waddle.', effect: 'Buddy slot · Follows any wanderer. Looks only — no combat.', prices: [5], maxRank: 1, icon: 'cloak', accent: 0x6f8fb7 },
   { id: 'ups-buddy', vendorId: 'outfitter', kind: 'cosmetic', cosmeticSlot: 'buddy', name: 'UPS Buddy', description: 'A cheerful little delivery box with tiny boots. Always happy to tag along.', effect: 'Buddy slot · Follows any wanderer. Just cute — no combat.', prices: [5], maxRank: 1, icon: 'parcel', accent: 0xdca36a },
-  { id: 'embersteel-edge', vendorId: 'forge', name: 'Embersteel Edge', description: 'A warm copper whetstone sharpens bolts and focuses spells.', effect: '+10% starting weapon damage per rank.', prices: [5, 10, 18], maxRank: 3, icon: 'blade', accent: 0xf6b36c },
-  { id: 'clockwork-trigger', vendorId: 'forge', name: 'Clockwork Trigger', description: 'Tiny courthouse gears keep every shot ticking along.', effect: '5% shorter starting attack cooldown per rank.', prices: [7, 12, 20], maxRank: 3, icon: 'gear', accent: 0xe1bd72 },
+  {
+    ...MARKET_TRACK_STOCK, id: 'embersteel-edge', vendorId: 'forge', name: 'Embersteel Edge',
+    description: 'A warm copper whetstone sharpens bolts and focuses spells.',
+    effect: 'Increases starting weapon damage.', track: { bonusPer25Levels: 10 }, icon: 'blade', accent: 0xf6b36c
+  },
+  {
+    ...MARKET_TRACK_STOCK, id: 'clockwork-trigger', vendorId: 'forge', name: 'Clockwork Trigger',
+    description: 'Tiny courthouse gears keep every shot ticking along.',
+    effect: 'Shortens starting attack cooldown.', track: { bonusPer25Levels: 5 }, icon: 'gear', accent: 0xe1bd72
+  },
   { id: 'splitshot-charm', vendorId: 'forge', name: 'Splitshot Charm', description: 'Two little shooting stars share one lucky silver chain.', effect: '+1 starting projectile. One special purchase.', prices: [20], maxRank: 1, icon: 'charm', accent: 0xe3c0fc },
-  { id: 'peach-heart', vendorId: 'apothecary', name: 'Peach Heart', description: 'June\'s orchard preserves put a little sunshine in your heart.', effect: '+15 maximum and starting health per rank.', prices: [5, 9, 16], maxRank: 3, icon: 'peach', accent: 0xffa381 },
-  { id: 'springwater-flask', vendorId: 'apothecary', name: 'Springwater Flask', description: 'A refillable tonic that gently mends you during adventures.', effect: 'Recover 1 health every 5 seconds per rank.', prices: [8, 14, 22], maxRank: 3, icon: 'flask', accent: 0x8edac8 },
-  { id: 'trail-boots', vendorId: 'apothecary', name: 'Trail Boots', description: 'Soft soles and sturdy laces make the long way home shorter.', effect: '+5% starting movement speed per rank.', prices: [5, 9, 16], maxRank: 3, icon: 'boots', accent: 0xe0ad75 },
-  { id: 'quilted-cloak', vendorId: 'apothecary', name: 'Quilted Cloak', description: 'A cozy patchwork cape takes the sting out of forest trouble.', effect: 'Take 5% less damage per rank.', prices: [7, 12, 20], maxRank: 3, icon: 'cloak', accent: 0x98bde4 },
+  {
+    ...MARKET_TRACK_STOCK, id: 'peach-heart', vendorId: 'apothecary', name: 'Peach Heart',
+    description: 'June\'s orchard preserves put a little sunshine in your heart.',
+    effect: 'Increases starting and maximum health.', track: { bonusPer25Levels: 15 }, icon: 'peach', accent: 0xffa381
+  },
+  {
+    ...MARKET_TRACK_STOCK, id: 'springwater-flask', vendorId: 'apothecary', name: 'Springwater Flask',
+    description: 'A refillable tonic that gently mends you during adventures.',
+    effect: 'Regenerates health during adventures.', track: { bonusPer25Levels: 1 }, icon: 'flask', accent: 0x8edac8
+  },
+  {
+    ...MARKET_TRACK_STOCK, id: 'trail-boots', vendorId: 'apothecary', name: 'Trail Boots',
+    description: 'Soft soles and sturdy laces make the long way home shorter.',
+    effect: 'Increases starting movement speed.', track: { bonusPer25Levels: 5 }, icon: 'boots', accent: 0xe0ad75
+  },
+  {
+    ...MARKET_TRACK_STOCK, id: 'quilted-cloak', vendorId: 'apothecary', name: 'Quilted Cloak',
+    description: 'A cozy patchwork cape takes the sting out of forest trouble.',
+    effect: 'Reduces damage taken.', track: { bonusPer25Levels: 5 }, icon: 'cloak', accent: 0x98bde4
+  },
   { id: 'clover-charm', vendorId: 'curios', currency: 'rocks', name: 'Clover Charm', description: 'A four-leaf clover pressed in river amber. Brings extra luck when choosing upgrades.', effect: '+1 upgrade reroll per run per rank.', prices: [1, 2], maxRank: 2, icon: 'charm', accent: 0x8ad18b },
   { id: 'wayfinder-stone', vendorId: 'curios', currency: 'rocks', name: 'Wayfinder Stone', description: 'A humming amethyst lodestone that draws gems closer and uncovers hidden chests.', effect: '+20% XP magnet radius & +5% chest drop luck per rank.', prices: [2, 3], maxRank: 2, icon: 'charm', accent: 0xc29af0 },
-  { id: 'mooncat-bell', vendorId: 'curios', currency: 'gold', name: 'Mooncat Bell', description: 'A violet bell makes Mystery\'s mighty pounces even stronger.', effect: '+15% Mystery damage per rank.', prices: [6, 11, 18], maxRank: 3, icon: 'bell', accent: 0xba91ef },
-  { id: 'midnight-collar', vendorId: 'curios', currency: 'gold', name: 'Midnight Collar', description: 'A silver-buckled collar that sharpens Midnight\'s sweeping swats.', effect: '+15% Midnight damage per rank.', prices: [6, 11, 18], maxRank: 3, icon: 'bell', accent: 0x8ea4e8 },
-  { id: 'frankie-whistle', vendorId: 'curios', currency: 'gold', name: 'Frankie Whistle', description: 'A carved cedar bird call that rallies Sheldon\'s circling buzzards.', effect: '+15% Frankie damage per rank.', prices: [6, 11, 18], maxRank: 3, icon: 'bell', accent: 0xd9b36c },
-  { id: 'tobias-lure', vendorId: 'curios', currency: 'gold', name: 'Tobias Lure', description: 'A shimmering brass lure that keeps Ron\'s flying tuna darting true.', effect: '+15% Tobias damage per rank.', prices: [6, 11, 18], maxRank: 3, icon: 'bell', accent: 0x76c7b7 },
+  {
+    ...MARKET_TRACK_STOCK, id: 'mooncat-bell', vendorId: 'curios', name: 'Mooncat Bell',
+    description: 'A violet bell makes Mystery\'s mighty pounces even stronger.',
+    effect: 'Increases Mystery’s pounce damage.', track: { bonusPer25Levels: 15 }, icon: 'bell', accent: 0xba91ef
+  },
+  {
+    ...MARKET_TRACK_STOCK, id: 'midnight-collar', vendorId: 'curios', name: 'Midnight Collar',
+    description: 'A silver-buckled collar that sharpens Midnight\'s sweeping swats.',
+    effect: 'Increases Midnight’s swat damage.', track: { bonusPer25Levels: 15 }, icon: 'bell', accent: 0x8ea4e8
+  },
+  {
+    ...MARKET_TRACK_STOCK, id: 'frankie-whistle', vendorId: 'curios', name: 'Frankie Whistle',
+    description: 'A carved cedar bird call that rallies Sheldon\'s circling buzzards.',
+    effect: 'Increases Frankie’s stoop damage.', track: { bonusPer25Levels: 15 }, icon: 'bell', accent: 0xd9b36c
+  },
+  {
+    ...MARKET_TRACK_STOCK, id: 'tobias-lure', vendorId: 'curios', name: 'Tobias Lure',
+    description: 'A shimmering brass lure that keeps Ron\'s flying tuna darting true.',
+    effect: 'Increases Tobias’s dart damage.', track: { bonusPer25Levels: 15 }, icon: 'bell', accent: 0x76c7b7
+  },
   { id: 'unlock-ron', vendorId: 'curios', kind: 'character', name: 'Ron', description: 'A travelling bard whose ribbon staff sweeps foes aside. Tobias the flying tuna comes with him.', effect: 'On your roster from the start. Uses any weapon.', prices: [50], maxRank: 1, icon: 'cloak', accent: 0x1e4a3e },
   { id: 'unlock-sheldon', vendorId: 'curios', kind: 'character', name: 'Sheldon', description: 'Always up for the next trail. Frankie the buzzard circles above him.', effect: 'On your roster from the start. Uses any weapon.', prices: [50], maxRank: 1, icon: 'cloak', accent: 0xc7a86d },
   { id: 'unlock-hailey', vendorId: 'curios', kind: 'character', name: 'Hailey', description: 'An adventurous heart, with Midnight padding along beside her.', effect: 'On your roster from the start. Uses any weapon.', prices: [50], maxRank: 1, icon: 'cloak', accent: 0xa7b4eb }
@@ -103,11 +159,43 @@ export function marketItemPrice(id: string, ownedRank: number): number | null {
     ? item.prices[ownedRank] : null;
 }
 
+export function marketItemMilestone(id: string, ownedRank: number): number | null {
+  const item = getMarketItem(id);
+  if (!item?.track || !Number.isInteger(ownedRank) || ownedRank < 0 || ownedRank >= item.maxRank) return null;
+  return (Math.floor(ownedRank / MARKET_MILESTONE_INTERVAL) + 1) * MARKET_MILESTONE_INTERVAL;
+}
+
+/** Quote a single purchase or the full cost to reach the next milestone. */
+export function marketItemPurchaseCost(id: string, fromRank: number, toRank: number): number | null {
+  if (!Number.isInteger(toRank)) return null;
+  const nextPrice = marketItemPrice(id, fromRank);
+  if (nextPrice === null) return null;
+  if (toRank === fromRank + 1) return nextPrice;
+  if (toRank !== marketItemMilestone(id, fromRank)) return null;
+  const item = getMarketItem(id)!;
+  return item.prices.slice(fromRank, toRank).reduce((total, price) => total + price, 0);
+}
+
+function clampMarketRank(item: MarketItem, rank: number): number {
+  return Number.isFinite(rank) ? Math.max(0, Math.min(item.maxRank, Math.floor(rank))) : 0;
+}
+
+/** Numeric track effect shared by the shop and every new run. */
+export function marketItemTrackBonus(id: MarketItemId, ownedRank: number): number {
+  const item = getMarketItem(id);
+  if (!item?.track) return 0;
+  const rank = clampMarketRank(item, ownedRank);
+  const milestones = Math.floor(rank / MARKET_MILESTONE_INTERVAL);
+  const weightedLevels = rank + milestones * (MILESTONE_BONUS_WEIGHT - 1);
+  return (item.track.bonusPer25Levels * weightedLevels) / LEGACY_RANK_WEIGHT;
+}
+
 /** Exact cumulative effects for the shop's current and next-rank comparison. */
 export function marketItemBenefit(id: string, ownedRank: number): string {
   const item = getMarketItem(id);
   if (!item) return '';
-  const rank = Number.isFinite(ownedRank) ? Math.max(0, Math.min(item.maxRank, Math.floor(ownedRank))) : 0;
+  const rank = clampMarketRank(item, ownedRank);
+  const bonus = item.track ? marketItemTrackBonus(item.id, rank) : 0;
   switch (item.id) {
     case 'unlock-crossbow': return rank ? 'Crossbow available to equip here' : 'Crossbow locked';
     case 'unlock-boomerang': return rank ? 'Timber Boomerang available to equip here' : 'Timber Boomerang locked';
@@ -119,18 +207,18 @@ export function marketItemBenefit(id: string, ownedRank: number): string {
     case 'ups-buddy': return rank ? 'UPS Buddy available to equip (Buddy slot)' : 'UPS Buddy not owned';
     case 'glitter-trail': return rank ? 'Glitter Trail available to equip (Trail slot)' : 'Glitter Trail not owned';
     case 'honey-glow': case 'violet-glow': return rank ? 'Glow available to equip (Aura slot)' : 'Glow not owned';
-    case 'embersteel-edge': return `+${rank * 10}% weapon damage`;
-    case 'clockwork-trigger': return `${rank * 5}% shorter attack cooldown`;
-    case 'peach-heart': return `+${rank * 15} starting & maximum health`;
-    case 'springwater-flask': return `Heal ${rank} health every 5 seconds`;
-    case 'trail-boots': return `+${rank * 5}% movement speed`;
-    case 'quilted-cloak': return `${rank * 5}% less damage taken`;
+    case 'embersteel-edge': return `+${bonus}% weapon damage`;
+    case 'clockwork-trigger': return `${bonus}% shorter attack cooldown`;
+    case 'peach-heart': return `+${bonus} starting & maximum health`;
+    case 'springwater-flask': return `Heal ${bonus} health every 5 seconds`;
+    case 'trail-boots': return `+${bonus}% movement speed`;
+    case 'quilted-cloak': return `${bonus}% less damage taken`;
     case 'splitshot-charm': return `+${rank} starting projectile`;
     case 'clover-charm': return `+${rank} upgrade reroll${rank === 1 ? '' : 's'} per run`;
     case 'wayfinder-stone': return `+${rank * 20}% magnet radius, +${rank * 5}% chest luck`;
-    case 'mooncat-bell': return `+${rank * 15}% Mystery pounce damage`;
-    case 'midnight-collar': return `+${rank * 15}% Midnight swat damage`;
-    case 'frankie-whistle': return `+${rank * 15}% Frankie stoop damage`;
-    case 'tobias-lure': return `+${rank * 15}% Tobias dart damage`;
+    case 'mooncat-bell': return `+${bonus}% Mystery pounce damage`;
+    case 'midnight-collar': return `+${bonus}% Midnight swat damage`;
+    case 'frankie-whistle': return `+${bonus}% Frankie stoop damage`;
+    case 'tobias-lure': return `+${bonus}% Tobias dart damage`;
   }
 }

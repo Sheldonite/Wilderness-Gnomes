@@ -350,7 +350,8 @@ export class GameScene extends Phaser.Scene {
         this.cameras.main,
         this.gameManager.getDifficultyMinutes(),
         this.enemies,
-        BALANCE.spawner.openingPackCount
+        BALANCE.spawner.openingPackCount,
+        this.gameManager.level
       );
     }
     this.presentation.update(0);
@@ -513,7 +514,8 @@ export class GameScene extends Phaser.Scene {
       buttons[3].onclick = () => this.finishReviewRun();
       buttons[4].onclick = () => {
         for (let i = 0; i < 5; i++) {
-          const bird = this.enemySpawner.spawnEnemy(this.player.position, this.cameras.main, this.gameManager.getDifficultyMinutes(), 'buzzard');
+          const bird = this.enemySpawner.spawnEnemy(this.player.position, this.cameras.main,
+            this.gameManager.getDifficultyMinutes(), 'buzzard', this.gameManager.level);
           if (bird) this.enemies.push(bird);
         }
       };
@@ -853,7 +855,9 @@ export class GameScene extends Phaser.Scene {
     for (const enemy of this.enemies) {
       enemy.update(deltaMs, this.player.position, difficulty);
       const throwVelocity = enemy.tryThrow(this.player.position);
-      if (throwVelocity) this.acorns.push(new Acorn(this, enemy.position.x, enemy.position.y - 10, throwVelocity));
+      if (throwVelocity) {
+        this.acorns.push(new Acorn(this, enemy.position.x, enemy.position.y - 10, throwVelocity, { damage: enemy.acornDamage }));
+      }
     }
     for (const acorn of this.acorns) {
       acorn.update(deltaMs);
@@ -983,11 +987,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   private spawnDueBoss(skipCountdown = false): void {
-    if (this.gameManager.state !== 'Playing') return;
-    const { bossSchedule, elapsedMs } = this.gameManager;
-    const elapsedForSpawn = skipCountdown ? elapsedMs + (bossSchedule.upcoming(elapsedMs)?.remainingMs ?? 0) : elapsedMs;
-    const next = bossSchedule.startDue(elapsedForSpawn);
+    const next = this.gameManager.startDueBoss(skipCountdown);
     if (!next) return;
+    // A review can skip the gap before the previous boss's projectiles expire.
+    for (const acorn of this.acorns) {
+      if (acorn.damageSource === 'boss-direct') acorn.isDead = true;
+    }
     this.bossSystem(next.id).spawnEncounter(this.player.position, this.enemies, next.healthMultiplier);
     this.syncBattleMusic();
   }

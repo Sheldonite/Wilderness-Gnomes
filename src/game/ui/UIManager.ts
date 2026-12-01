@@ -321,7 +321,8 @@ export class UIManager {
     this.lastSnapshot = fingerprint;
     this.healthFill.style.transform = `scaleX(${Math.max(0, Math.min(1, snapshot.health / snapshot.maxHealth))})`;
     this.xpFill.style.transform = `scaleX(${Math.max(0, Math.min(1, snapshot.xp / snapshot.xpToNextLevel))})`;
-    this.healthValue.textContent = `${Math.ceil(snapshot.health)} / ${snapshot.maxHealth}`;
+    const displayedHealth = Math.min(Math.ceil(snapshot.health), snapshot.maxHealth);
+    this.healthValue.textContent = `${displayedHealth} / ${snapshot.maxHealth}`;
     this.xpValue.textContent = `${snapshot.xp} / ${snapshot.xpToNextLevel} XP`;
     this.level.textContent = String(snapshot.level); this.level.setAttribute('aria-label', `Level ${snapshot.level}`);
     this.time.textContent = formatTime(snapshot.elapsedSeconds); this.kills.textContent = String(snapshot.kills);

@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { SQUIRREL_CHIEF, SQUIRREL_CHIEF_LOOK } from '../config/squirrelChief';
-import { scaledBossHealth } from '../core/BossSchedule';
+import { scaledBossHealth } from '../core/EnemyScaling';
 import type { GameManager } from '../core/GameManager';
 import type { SceneryNavigation } from '../core/SceneryNavigation';
 import {
@@ -50,9 +50,7 @@ export class SquirrelChiefSystem {
     this.encounter = new SquirrelChiefEncounter();
     this.celebrationMs = 0;
     const spawn = { x: player.x - SQUIRREL_CHIEF.spawnDistance, y: player.y };
-    const health = Math.round(
-      scaledBossHealth(SQUIRREL_CHIEF.health, SQUIRREL_CHIEF.healthPerMinute, this.game.getDifficultyMinutes()) * healthMultiplier
-    );
+    const health = scaledBossHealth(SQUIRREL_CHIEF.health, this.game.level, healthMultiplier);
     this.boss = new SquirrelChiefBoss(this.scene, spawn, this.navigation, this.encounter, health);
     enemies.push(this.boss);
     this.lastPhase = undefined;

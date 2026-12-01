@@ -175,10 +175,10 @@ test('Stage 2 market bonuses scale magnet radius, extra chest drops, and all fou
     ...emptyMarketProfile(),
     ranks: {
       'wayfinder-stone': 2,
-      'mooncat-bell': 2,
-      'midnight-collar': 2,
-      'frankie-whistle': 2,
-      'tobias-lure': 2
+      'mooncat-bell': 50,
+      'midnight-collar': 50,
+      'frankie-whistle': 50,
+      'tobias-lure': 50
     }
   };
 
@@ -301,6 +301,13 @@ test('battle music follows each living scheduled boss and returns to the woods o
   scene.enemies.push({ isBoss: true, isDead: false });
   scene.syncBattleMusic();
   assert.deepEqual(requests.at(-1), ['boss'], 'an unscheduled encounter uses the generic boss score');
+
+  const bossProjectile = { damageSource: 'boss-direct', isDead: false };
+  const enemyProjectile = { damageSource: 'direct', isDead: false };
+  scene.acorns.push(bossProjectile, enemyProjectile);
+  scene.spawnDueBoss(true);
+  assert.equal(bossProjectile.isDead, true, 'skipping a countdown retires the previous boss projectiles');
+  assert.equal(enemyProjectile.isDead, false);
 });
 
 test('Stage 2 CollisionSystem + CombatResolver attribute projectile & boss damage into breakdown', () => {
@@ -473,10 +480,15 @@ test('Stage 2 lead and reinforcement squirrels close in on opposite flanks', () 
   spawner.spawnEnemy = () => undefined;
   const spawned = spawner.spawnOpeningPack(player, camera, 0, enemies, BALANCE.spawner.openingPackCount);
   assert.equal(spawned.length, 3);
-  spawner.update(BALANCE.spawner.openingReinforcementDelayMs, player, camera, enemies, 0, 1);
+  spawner.update(BALANCE.spawner.openingReinforcementDelayMs, player, camera, enemies, 0, 5);
   assert.equal(enemies.length, 7);
   assert.ok(enemies.slice(0, 3).every(e => e.position.x < player.x));
   assert.ok(enemies.slice(3).every(e => e.position.x > player.x));
+  assert.ok(spawned.every(e => e.maxHealth === BALANCE.enemy.health && e.contactDamage === BALANCE.enemy.contactDamage));
+  for (const squirrel of enemies.slice(spawned.length)) {
+    assert.equal(squirrel.maxHealth, BALANCE.enemy.health + 4 * BALANCE.enemy.healthPerLevel);
+    assert.equal(squirrel.contactDamage, Math.round(BALANCE.enemy.contactDamage * (1 + 4 * BALANCE.enemy.damagePerLevel)));
+  }
   for (const squirrel of enemies) {
     assert.equal(squirrel.variant, 'brown');
     const distBefore = Math.hypot(squirrel.position.x - player.x, squirrel.position.y - player.y);
@@ -667,7 +679,7 @@ test('Stage 2 Level 3 dispatches a golden hedgehog before other elite carriers',
   runEvents.destroy();
 });
 
-test('Stage 2 EnemySpawner and RunEventSystem forward playerLevel contact-damage scaling and handle frame-0 camera.worldView', () => {
+test('Stage 2 opening squirrels handle a zeroed camera view and ring enemies scale with player level', () => {
   const { scene, load } = loadTsWithPhaserMock();
   scene.add.sprite = (x, y, texture) => ({
     x,
@@ -706,14 +718,15 @@ test('Stage 2 EnemySpawner and RunEventSystem forward playerLevel contact-damage
       BALANCE.spawner.openingLeadDistance) < 0.001);
   }
 
-  // RunEventSystem.trigger('ring') forwards level so ring enemies scale contactDamage with playerLevel
+  // Ring enemies use the current level for their variant and stats.
   const runEvents = new RunEventSystem(scene, nav);
   const lv1Ring = [];
   const lv10Ring = [];
   runEvents.trigger({ kind: 'ring', count: 4 }, 1, 0, player, zeroViewCamera, lv1Ring, spawner);
   runEvents.trigger({ kind: 'ring', count: 4 }, 10, 0, player, zeroViewCamera, lv10Ring, spawner);
+  assert.equal(lv1Ring[0].maxHealth, BALANCE.enemy.health);
   assert.equal(lv1Ring[0].contactDamage, BALANCE.enemy.contactDamage);
-  // At level 10, ring spawns 'fawn' (base 6) scaled by 1 + 9 * 0.03 = 1.27 -> Math.round(6 * 1.27) = 8 > 6
+  assert.equal(lv10Ring[0].maxHealth, BALANCE.deer.fawn.health + 9 * BALANCE.enemy.healthPerLevel);
   assert.equal(lv10Ring[0].contactDamage, Math.round(BALANCE.deer.fawn.contactDamage * (1 + 9 * BALANCE.enemy.damagePerLevel)));
   runEvents.destroy();
 });

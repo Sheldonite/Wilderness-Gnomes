@@ -3,7 +3,7 @@
  * and comes down only to dive. After a dive he lands to catch his breath: that is the moment to strike.
  */
 export const BUZZARD = {
-  name: 'King Frankie', health: 22000, healthPerMinute: 380, contactDamage: 44,
+  name: 'King Frankie', health: 22000, contactDamage: 44,
   radius: 36, spawnDistance: 380, introductionMs: 2000,
   /** Circling: he orbits the player at this distance, flying over scenery. The orbit is squashed
    * top to bottom so he stays on a wide, short screen. */

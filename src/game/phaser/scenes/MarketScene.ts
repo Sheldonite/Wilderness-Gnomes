@@ -6,13 +6,19 @@ import {
   COSMETIC_SLOTS,
   COSMETIC_SLOT_LABELS,
   MARKET_ITEMS,
+  MARKET_LEGACY_RANK_LEVELS,
+  MARKET_MILESTONE_INTERVAL,
   MARKET_VENDORS,
   getCosmeticSlot,
   marketItemBenefit,
   marketItemCurrency,
+  marketItemMilestone,
   marketItemPrice,
+  marketItemPurchaseCost,
   type CosmeticId,
   type CosmeticSlot,
+  type MarketCurrency,
+  type MarketItem,
   type MarketItemId,
   type MarketVendorId
 } from '../../config/marketItems';
@@ -44,6 +50,47 @@ function weaponLabel(id: AnyWeaponId): string {
   return weapon?.name ?? FALLBACK_WEAPON_NAMES[id] ?? id;
 }
 
+function renderUpgradeTrack(item: MarketItem, rank: number, wallet: number, currency: MarketCurrency, receipt: string): string {
+  const milestone = marketItemMilestone(item.id, rank);
+  const nextRank = rank + 1;
+  const nextIsMilestone = nextRank === milestone;
+  const steps = milestone === null ? MARKET_MILESTONE_INTERVAL : MARKET_MILESTONE_INTERVAL - (milestone - rank);
+  const pips = Array.from({ length: MARKET_MILESTONE_INTERVAL }, (_, step) =>
+    `<i class="${step < steps ? 'earned' : ''}"></i>`).join('');
+  const marks = Array.from({ length: item.maxRank / MARKET_LEGACY_RANK_LEVELS }, (_, step) => {
+    const level = (step + 1) * MARKET_LEGACY_RANK_LEVELS;
+    return `<li class="${rank >= level ? 'earned' : ''}"><span aria-hidden="true">${level}</span><span class="visually-hidden">Level ${level} ${rank >= level ? 'reached' : 'pending'}</span></li>`;
+  }).join('');
+  const benefits = `<div class="market-track-benefits">
+    <div><small>Current bonus</small><strong>${marketItemBenefit(item.id, rank)}</strong></div>
+    ${milestone === null ? '' : `<div><small>${nextIsMilestone ? 'Milestone' : 'Next level'} · Lv ${nextRank}</small><strong>${marketItemBenefit(item.id, nextRank)}</strong></div>`}
+  </div>`;
+  const milestones = `<div class="market-track-pips" role="img" aria-label="${steps} of ${MARKET_MILESTONE_INTERVAL} levels completed${milestone === null ? ' in the final milestone' : ` toward level ${milestone}`}">${pips}</div>
+    <ol class="market-track-marks" aria-label="Levels 25, 50, 75 and 100">${marks}</ol>`;
+
+  if (milestone === null) {
+    return `${milestones}${benefits}<p class="market-track-mastered">${icon('star')} Fully upgraded</p>${receipt}`;
+  }
+
+  const button = (mode: 'single' | 'milestone', label: string, target: number, cost: number, highlighted: boolean) => {
+    const unit = currency === 'rocks' ? (cost === 1 ? 'rock' : 'rocks') : 'gold';
+    return `<button type="button" data-buy="${item.id}" data-buy-mode="${mode}" data-from-rank="${rank}" data-to-rank="${target}" ${wallet < cost ? 'disabled' : ''}>
+      <span>${highlighted ? icon('star') : ''}${label}<span class="visually-hidden"> of ${item.name}</span></span><b>${icon(currency === 'rocks' ? 'rock' : 'gold')} ${cost} ${unit}</b>
+    </button>`;
+  };
+  const nextPrice = marketItemPrice(item.id, rank);
+  const milestonePrice = marketItemPurchaseCost(item.id, rank, milestone);
+  const shortfall = nextPrice === null ? 0 : nextPrice - wallet;
+  return `${milestones}${benefits}
+    ${nextIsMilestone ? '' : `<div class="market-track-milestone"><small>Next milestone · Lv ${milestone}</small><strong>${marketItemBenefit(item.id, milestone)}</strong></div>`}
+    <div class="market-track-actions">
+      ${receipt}
+      ${nextPrice === null ? '' : button('single', nextIsMilestone ? `Buy Level ${nextRank}` : 'Buy 1 Level', nextRank, nextPrice, nextIsMilestone)}
+      ${!nextIsMilestone && milestonePrice !== null ? button('milestone', `Buy to Level ${milestone}`, milestone, milestonePrice, true) : ''}
+    </div>
+    ${shortfall > 0 ? `<small class="market-shortfall">${shortfall} more ${currency === 'gold' ? 'gold' : shortfall === 1 ? 'rare rock' : 'rare rocks'} needed</small>` : ''}`;
+}
+
 /** A separate peaceful scene: no combat systems, spawners, XP or run clock. */
 export class MarketScene extends Phaser.Scene {
   private world!: MarketWorld;
@@ -71,8 +118,14 @@ export class MarketScene extends Phaser.Scene {
       if (event.key === 'Tab') {
         const buttons = [...this.root.querySelectorAll<HTMLButtonElement>('.market-shop button:not(:disabled)')];
         const first = buttons[0], last = buttons[buttons.length - 1];
-        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+        const focused = document.activeElement;
+        if (focused?.matches('[data-shop-item]')) {
+          const direction = event.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
+          const nearby = buttons.filter(button => focused.compareDocumentPosition(button) & direction);
+          event.preventDefault();
+          (event.shiftKey ? nearby.at(-1) ?? last : nearby[0] ?? first)?.focus();
+        } else if (event.shiftKey && focused === first) { event.preventDefault(); last?.focus(); }
+        else if (!event.shiftKey && focused === last) { event.preventDefault(); first?.focus(); }
       }
       return;
     }
@@ -226,13 +279,14 @@ export class MarketScene extends Phaser.Scene {
     this.renderShop();
   }
 
-  private renderShop(focusItem?: string): void {
+  private renderShop(focusItem?: string, focusBuyMode?: string, purchasedLevel?: number): void {
     const previousScroll = this.root.querySelector<HTMLElement>('.market-shop')?.scrollTop ?? 0;
     this.root.querySelector('.market-shop-overlay')?.remove();
     if (!this.shop) return;
     const vendor = MARKET_VENDORS.find(v=>v.id===this.shop)!;
     const profile = this.progress.profile;
     const stock = MARKET_ITEMS.filter(item => item.vendorId === this.shop && item.kind !== 'character');
+    const showTrackReceipt = Boolean(this.status && stock.some(item => item.id === focusItem && item.track));
     const outfitterSlots = this.shop === 'outfitter'
       ? `<div class="outfitter-slots" aria-label="Equipped cosmetic slots">${COSMETIC_SLOTS.map(slot => {
         const equippedId = profile.equippedCosmetics[slot];
@@ -247,6 +301,16 @@ export class MarketScene extends Phaser.Scene {
       const rank=profile.ranks[item.id]??0,price=marketItemPrice(item.id,rank),full=price===null;
       const currency=marketItemCurrency(item);
       const wallet=currency==='rocks'?profile.rocks:profile.gold;
+      if (item.track) {
+        const received = showTrackReceipt && focusItem === item.id;
+        const reachedMilestone = received && purchasedLevel !== undefined && purchasedLevel % MARKET_MILESTONE_INTERVAL === 0;
+        const receipt = received ? `<p class="market-track-receipt">${reachedMilestone ? icon('star') : ''}${this.status}</p>` : '';
+        return `<article class="market-item market-track ${full ? 'fully-owned' : ''} ${reachedMilestone ? 'milestone-earned' : ''}" data-shop-item="${item.id}" tabindex="-1" style="--item-color:#${item.accent.toString(16)}">
+          <div class="market-item-art">${artwork}<span>Level ${rank} / ${item.maxRank}</span></div>
+          <h3>${item.name}</h3><p class="market-item-story">${item.description}</p>
+          ${renderUpgradeTrack(item, rank, wallet, currency, receipt)}
+        </article>`;
+      }
       const affordable=!full&&wallet>=price;
       const cosmetic=item.kind==='cosmetic';
       const slot=cosmetic?(item.cosmeticSlot??getCosmeticSlot(item.id)):null;
@@ -274,7 +338,7 @@ export class MarketScene extends Phaser.Scene {
         ? `<button data-equip="${item.id}" data-slot="${slot}" data-equipped="${equipped?'1':'0'}">${equipped?'Unequip':'Equip'}</button>`
         : `<button data-buy="${item.id}" ${!affordable?'disabled':''}>${full?(item.kind?'Unlocked':'Fully upgraded'):`${currencyIcon} ${price} ${unitLabel} <span>${item.kind==='weapon'?'Unlock':rank?'Improve':'Buy'}</span>`}</button>`;
       return `<article class="market-item ${full?'fully-owned':''} ${currency==='rocks'?'rock-curio':''}" data-shop-item="${item.id}" tabindex="-1"><div class="market-item-art" style="--item-color:#${item.accent.toString(16)}">${artwork}<span>${badgeText}</span></div><h3>${item.name}</h3><p class="market-item-story">${item.description}</p><div class="market-item-benefits"><span><small>YOU HAVE</small>${rank?marketItemBenefit(item.id,rank):'Not owned yet'}</span>${!full?`<span><small>AFTER THIS PURCHASE</small><b>${marketItemBenefit(item.id,rank+1)}</b></span>`:''}</div><p class="market-item-rule">${item.effect}</p>${action}${!full&&!affordable?`<small class="market-shortfall">${price-wallet} more ${shortfallUnit} needed</small>`:!item.kind?`<small class="market-shortfall">${rank} / ${item.maxRank} ranks owned</small>`:''}</article>`;
-    }).join('')}</div><p class="shop-note">Gold starts at level 3 (Lv 10: 5, Lv 15: 7, Lv 20: 10, +1 per level after). Rare rocks drop in the woods.</p><div class="shop-feedback" role="status">${this.status}</div></section>`;
+    }).join('')}</div><p class="shop-note">Gold starts at level 3 (Lv 10: 5, Lv 15: 7, Lv 20: 10, +1 per level after). Rare rocks drop in the woods.</p><div class="shop-feedback ${showTrackReceipt ? 'visually-hidden' : ''}" role="status"></div></section>`;
     const merchant = this.world.vendors.find(v => v.id === vendor.id)!;
     const portrait = document.createElement('img');
     portrait.className = 'market-merchant-portrait'; portrait.alt = `${vendor.keeper}, your ${merchant.title.toLowerCase()}`;
@@ -311,37 +375,50 @@ export class MarketScene extends Phaser.Scene {
     }));
     panel.querySelectorAll<HTMLButtonElement>('[data-buy]').forEach(button=>button.addEventListener('click',()=>{
       const boughtId=button.dataset.buy!;
-      const result=this.progress.purchase(boughtId);
       const item=MARKET_ITEMS.find(item=>item.id===boughtId)!;
+      const { buyMode, fromRank, toRank } = button.dataset;
+      const quote = item.track ? { fromRank: Number(fromRank), toRank: Number(toRank) } : undefined;
+      const result=this.progress.purchase(boughtId, quote);
       if (result.status==='purchased') {
         audioSystem.play('upgrade-pick');
         const weaponTarget = item.kind==='weapon' ? WEAPON_BY_MARKET_ITEM[item.id] : undefined;
         if (weaponTarget && this.progress.equipWeapon(weaponTarget)) {
           this.weaponId = weaponTarget;
         }
-        this.status=`${item.name} is yours. ${ weaponTarget ? `${weaponLabel(weaponTarget)} equipped for your next adventure.` : `${marketItemBenefit(item.id,result.rank)}.` }${item.kind==='cosmetic'?' Equip it here to wear it.':''}${result.saved?'':' Saved for this preview or session.'}`;
+        if (item.track) {
+          const reached = result.rank === item.maxRank ? 'mastered at level' : result.rank % MARKET_MILESTONE_INTERVAL === 0 ? 'reached milestone level' : 'reached level';
+          this.status = `${item.name} ${reached} ${result.rank}. ${marketItemBenefit(item.id, result.rank)}.`;
+        } else {
+          this.status=`${item.name} is yours. ${ weaponTarget ? `${weaponLabel(weaponTarget)} equipped for your next adventure.` : `${marketItemBenefit(item.id,result.rank)}.` }${item.kind==='cosmetic'?' Equip it here to wear it.':''}`;
+        }
+        if (!result.saved) this.status += ' Saved for this preview or session.';
       } else {
         audioSystem.play('ui-click');
         if (result.status==='insufficient-rocks') {
           this.status='You need a few more rare rocks from the woods first.';
         } else if (result.status==='insufficient-gold') {
           this.status='Your purse has changed. Earn a little more gold first.';
+        } else if (result.status === 'rank-changed' || result.status === 'invalid-target') {
+          this.status = 'Your upgrade options have changed. Review the new prices and levels.';
         } else {
           this.status='This item is already fully upgraded.';
         }
       }
       this.refreshHeaderBalances();
-      this.renderShop(boughtId);
+      this.renderShop(boughtId, buyMode, result.status === 'purchased' ? result.rank : undefined);
     }));
     panel.querySelector<HTMLElement>('.market-shop')!.scrollTop = previousScroll;
     const card = focusItem ? panel.querySelector<HTMLElement>(`[data-shop-item="${focusItem}"]`) : null;
-    const focus = card?.querySelector<HTMLButtonElement>('button:not(:disabled)') ?? card;
+    const previousAction = focusBuyMode ? card?.querySelector<HTMLButtonElement>(`[data-buy-mode="${focusBuyMode}"]:not(:disabled)`) : null;
+    const focus = previousAction ?? card?.querySelector<HTMLButtonElement>('button:not(:disabled)') ?? card;
     if (focus) {
       focus.focus({ preventScroll: true });
       focus.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     } else {
       panel.querySelector<HTMLButtonElement>('.shop-close')?.focus({ preventScroll: true });
     }
+    const status = this.status;
+    if (status) requestAnimationFrame(() => { panel.querySelector('.shop-feedback')!.textContent = status; });
   }
 
   private closeShop(): void {

@@ -154,24 +154,27 @@ test('Scout Squirrel and Hedgehog Roller variants behave as specified in EnemyCo
   assert.ok(scout.sprite.tint, 'scout squirrel has distinct highlight tint');
 
   const scaledScout = new EnemyController(scene, 200, 200, 0, undefined, undefined, 'scout', 10);
-  assert.ok(scaledScout.contactDamage >= scout.contactDamage, 'gentle contact scaling with playerLevel');
+  assert.ok(scaledScout.maxHealth > scout.maxHealth);
+  assert.ok(scaledScout.contactDamage > scout.contactDamage);
 
   scout.update(500, { x: 500, y: 200 }, 0);
   assert.ok(scout.position.x > 270, 'scout darts quickly toward player');
 
-  const hedgehog = new EnemyController(scene, 200, 200, 0, undefined, undefined, 'hedgehog', 1);
+  const hedgehog = new EnemyController(scene, 200, 200, 0, undefined, undefined, 'hedgehog', 10);
+  const damageScale = 1 + 9 * BALANCE.enemy.damagePerLevel;
   assert.equal(hedgehog.variant, 'hedgehog');
   assert.equal(hedgehog.sprite.scaleX, 0.95);
-  assert.equal(hedgehog.contactDamage, 10);
+  assert.equal(hedgehog.maxHealth, BALANCE.hedgehog.health + 9 * BALANCE.enemy.healthPerLevel);
+  assert.equal(hedgehog.contactDamage, Math.round(BALANCE.hedgehog.walkDamage * damageScale));
 
   // Within windup range -> enters 420ms curl telegraph with squash
   const player = { x: 350, y: 200 };
   hedgehog.update(16, player, 0);
   assert.ok(hedgehog.sprite.scaleY < hedgehog.sprite.scaleX, 'curling squashes hedgehog sprite');
 
-  // Finish 420ms curl -> rolls in locked straight line at 370 speed with 18 rollDamage
+  // Finish the curl and roll in a locked straight line.
   hedgehog.update(420, player, 0);
-  assert.equal(hedgehog.contactDamage, 18);
+  assert.equal(hedgehog.contactDamage, Math.round(BALANCE.hedgehog.rollDamage * damageScale));
   const beforeRollX = hedgehog.position.x;
   hedgehog.update(100, { x: 200, y: 800 }, 0); // player moves sideways, hedgehog keeps locked line
   assert.ok(hedgehog.position.x > beforeRollX + 30);
@@ -235,7 +238,7 @@ test('SquirrelChiefBoss and SquirrelChiefSystem wire 1.3x vulnerability, acorns,
   const { SquirrelChiefSystem } = load('src/game/systems/SquirrelChiefSystem.ts');
 
   const acornsFired = [];
-  const game = { level: 5, getDifficultyMinutes: () => 0 };
+  const game = { level: 5 };
   const nav = new SceneryNavigation(false, false, true);
   const sys = new SquirrelChiefSystem(
     scene,
@@ -257,7 +260,8 @@ test('SquirrelChiefBoss and SquirrelChiefSystem wire 1.3x vulnerability, acorns,
   assert.equal(enemies.length, 1);
   const chief = sys.boss;
   assert.ok(chief.isBoss);
-  assert.equal(chief.health, 1100);
+  assert.equal(chief.health, 1166);
+  game.level = 10;
   assert.equal(chief.sprite.scaleX, 1.7);
   assert.equal(chief.sprite.tint, 0xffb36b);
   assert.equal(chief.position.x, player.x - SQUIRREL_CHIEF.spawnDistance);
@@ -285,6 +289,7 @@ test('SquirrelChiefBoss and SquirrelChiefSystem wire 1.3x vulnerability, acorns,
   chief.update(16, player);
   assert.equal(chief.vulnerability, 1.3);
   assert.ok(emitted.some(e => e[0] === 'audio:play' && e[1] === 'boss-impact'));
+  assert.equal(chief.maxHealth, 1166, 'an active fight keeps the original health');
 
   chief.isDead = true;
   sys.defeated();
@@ -294,7 +299,7 @@ test('SquirrelChiefBoss and SquirrelChiefSystem wire 1.3x vulnerability, acorns,
   assert.equal(enemies.length, 1);
   assert.notEqual(sys.encounter, firstEncounter);
   assert.equal(sys.encounter.phase, 'arrival');
-  assert.equal(sys.boss.maxHealth, 1650);
+  assert.equal(sys.boss.maxHealth, 1873, 'a new fight uses the new level and the Encore multiplier');
   sys.destroy();
 });
 
@@ -397,14 +402,16 @@ test('Mystery scales with mysteryRank and pre-Lv10 stampedes use fawns', () => {
   m4.update(100, { x: 100, y: 100 }, { x: 1, y: 0 }, [target], (_t, amt) => { dealtRank4 = amt; });
   assert.ok(dealtRank4 > dealtRank1 * 1.4, `expected rank 4 damage (${dealtRank4}) > rank 1 (${dealtRank1})`);
 
-  // Pre-Lv10 stampedes spawn fawns
+  // The warning selects fawns at level 4. Their stats reflect level 10 when they arrive.
   const events = new RunEventSystem(scene, new SceneryNavigation(false, false));
   const stampedeEnemies = [];
   events.launchStampede({ x: 1600, y: 1600 }, 1, 5, 4);
-  events.update(2000, false, 4, 1, { x: 1600, y: 1600 }, { worldView: { left: 0, right: 1280, top: 0, bottom: 720 } }, stampedeEnemies, {});
+  events.update(2000, false, 10, 1, { x: 1600, y: 1600 }, { worldView: { left: 0, right: 1280, top: 0, bottom: 720 } }, stampedeEnemies, {});
   assert.ok(stampedeEnemies.length > 0, 'pre-Lv10 stampede spawns runners');
   for (const runner of stampedeEnemies) {
     assert.equal(runner.variant, 'fawn');
+    assert.equal(runner.maxHealth, BALANCE.deer.fawn.health + 9 * BALANCE.enemy.healthPerLevel + BALANCE.enemy.healthPerMinute);
+    assert.equal(runner.contactDamage, Math.round(BALANCE.deer.fawn.contactDamage * (1 + 9 * BALANCE.enemy.damagePerLevel)));
   }
   events.destroy();
 });

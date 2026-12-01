@@ -27,11 +27,6 @@ export interface UpcomingBoss {
   healthMultiplier: number;
 }
 
-/** Boss health grows with the active run clock. */
-export function scaledBossHealth(base: number, perMinute: number, minutes: number): number {
-  return Math.round(base + perMinute * Math.max(0, minutes));
-}
-
 /** One active fight at a time. The next countdown starts on the current boss's defeat. */
 export class BossSchedule {
   private nextIndex: number;

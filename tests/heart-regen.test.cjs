@@ -19,7 +19,7 @@ test('Hardier Heart heals one HP every five active seconds and stacks per pick o
 });
 
 test('heart regen pauses for menus, caps at max HP, stacks with market tonic, and resets each run',()=>{
-  const profile=emptyMarketProfile();profile.ranks['springwater-flask']=1;
+  const profile=emptyMarketProfile();profile.ranks['springwater-flask']=25;
   const game=new GameManager('spell',profile);pick(game);game.playerStats.health=50;
   game.update(5000);assert.equal(game.playerStats.health,52);
   for(const state of ['Paused','LevelUp','GameOver']){game.state=state;game.update(20000);assert.equal(game.playerStats.health,52);}

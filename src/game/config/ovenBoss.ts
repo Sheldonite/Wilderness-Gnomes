@@ -1,7 +1,6 @@
 export const OVEN = {
   name: 'Oven',
   health: 3800,
-  healthPerMinute: 80,
   contactDamage: 28,
   radius: 22,
   speed: 96,

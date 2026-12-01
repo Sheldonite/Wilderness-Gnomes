@@ -3,6 +3,8 @@ import {
   getCosmeticSlot,
   getMarketItem,
   marketItemCurrency,
+  marketItemPurchaseCost,
+  marketItemTrackBonus,
   type CosmeticId,
   type CosmeticSlot,
   type EquippedCosmetics,
@@ -49,12 +51,17 @@ interface TransactionResult {
 }
 
 export interface MarketPurchaseResult extends TransactionResult {
-  status: 'purchased' | 'insufficient-gold' | 'insufficient-rocks' | 'max-rank' | 'unknown-item';
+  status: 'purchased' | 'insufficient-gold' | 'insufficient-rocks' | 'max-rank' | 'unknown-item' | 'rank-changed' | 'invalid-target';
   itemId: string;
   rank: number;
   cost: number;
   currency?: MarketCurrency;
   rocksBalance?: number;
+}
+
+interface MarketPurchaseQuote {
+  fromRank: number;
+  toRank: number;
 }
 
 export interface RunSettlementResult extends TransactionResult {
@@ -83,21 +90,22 @@ function safeRank(profile: Pick<MarketProfile, 'ranks'> | undefined, id: MarketI
 
 /** A fresh value object is deliberately detached from the wallet and future purchases. */
 export function marketBonuses(profile?: Pick<MarketProfile, 'ranks'>) {
+  const bonus = (id: MarketItemId) => marketItemTrackBonus(id, safeRank(profile, id));
   return {
-    damageMultiplier: 1 + safeRank(profile, 'embersteel-edge') * 0.10,
-    cooldownMultiplier: 1 - safeRank(profile, 'clockwork-trigger') * 0.05,
-    extraHealth: safeRank(profile, 'peach-heart') * 15,
-    regenerationPerSecond: safeRank(profile, 'springwater-flask') * 0.2,
-    speedMultiplier: 1 + safeRank(profile, 'trail-boots') * 0.05,
-    damageTakenMultiplier: 1 - safeRank(profile, 'quilted-cloak') * 0.05,
+    damageMultiplier: 1 + bonus('embersteel-edge') / 100,
+    cooldownMultiplier: 1 - bonus('clockwork-trigger') / 100,
+    extraHealth: bonus('peach-heart'),
+    regenerationPerSecond: bonus('springwater-flask') / 5,
+    speedMultiplier: 1 + bonus('trail-boots') / 100,
+    damageTakenMultiplier: 1 - bonus('quilted-cloak') / 100,
     extraProjectiles: safeRank(profile, 'splitshot-charm'),
     extraRerolls: safeRank(profile, 'clover-charm'),
     magnetMultiplier: 1 + safeRank(profile, 'wayfinder-stone') * 0.20,
     extraChestChance: safeRank(profile, 'wayfinder-stone') * 0.05,
-    mysteryDamageMultiplier: 1 + safeRank(profile, 'mooncat-bell') * 0.15,
-    midnightDamageMultiplier: 1 + safeRank(profile, 'midnight-collar') * 0.15,
-    frankieDamageMultiplier: 1 + safeRank(profile, 'frankie-whistle') * 0.15,
-    tobiasDamageMultiplier: 1 + safeRank(profile, 'tobias-lure') * 0.15
+    mysteryDamageMultiplier: 1 + bonus('mooncat-bell') / 100,
+    midnightDamageMultiplier: 1 + bonus('midnight-collar') / 100,
+    frankieDamageMultiplier: 1 + bonus('frankie-whistle') / 100,
+    tobiasDamageMultiplier: 1 + bonus('tobias-lure') / 100
   };
 }
 
@@ -251,33 +259,35 @@ export class MarketProgress {
     return true;
   }
 
-  purchase(itemId: string): MarketPurchaseResult {
+  purchase(itemId: string, quote?: MarketPurchaseQuote): MarketPurchaseResult {
     this.refresh();
     const item = getMarketItem(itemId);
     const rank = item && Object.prototype.hasOwnProperty.call(this.current.ranks, item.id)
       ? (this.current.ranks[item.id] ?? 0) : 0;
-    const cost = item?.prices[rank] ?? 0;
     const currency: MarketCurrency = item ? marketItemCurrency(item) : 'gold';
-    const details = { itemId, rank, cost, currency };
-    if (!item) return { status: 'unknown-item', ...details, rocksBalance: this.current.rocks, ...this.result('gold') };
-    if (rank >= item.maxRank) return { status: 'max-rank', ...details, rocksBalance: this.current.rocks, ...this.result(currency) };
+    const details = { itemId, rank, cost: 0, currency, rocksBalance: this.current.rocks, ...this.result(currency) };
+    if (!item) return { status: 'unknown-item', ...details };
+    if (quote && quote.fromRank !== rank) return { status: 'rank-changed', ...details };
+    if (rank >= item.maxRank) return { status: 'max-rank', ...details };
+    const targetRank = quote ? quote.toRank : rank + 1;
+    const cost = marketItemPurchaseCost(item.id, rank, targetRank);
+    if (cost === null) return { status: 'invalid-target', ...details };
     const available = currency === 'rocks' ? this.current.rocks : this.current.gold;
     if (available < cost) {
       return {
         status: currency === 'rocks' ? 'insufficient-rocks' : 'insufficient-gold',
         ...details,
-        rocksBalance: this.current.rocks,
-        ...this.result(currency)
+        cost
       };
     }
     const next: MarketProfile = {
       ...this.current,
       gold: currency === 'gold' ? this.current.gold - cost : this.current.gold,
       rocks: currency === 'rocks' ? this.current.rocks - cost : this.current.rocks,
-      ranks: { ...this.current.ranks, [item.id]: rank + 1 }
+      ranks: { ...this.current.ranks, [item.id]: targetRank }
     };
     this.persist(next);
-    return { status: 'purchased', ...details, rank: rank + 1, rocksBalance: this.current.rocks, ...this.result(currency) };
+    return { status: 'purchased', ...details, cost, rank: targetRank, rocksBalance: this.current.rocks, ...this.result(currency) };
   }
 }
 

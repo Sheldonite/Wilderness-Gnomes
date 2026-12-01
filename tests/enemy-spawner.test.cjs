@@ -90,7 +90,8 @@ test('the normal spawn pipeline unlocks armadillos at level 20 and initializes w
   const enemy = run.enemies[run.spawnBatch(0)];
   assert.equal(enemy.variant, 'armadillo');
   assert.equal(enemy.sprite.texture.key, 'enemy-armadillo');
-  assert.equal(enemy.health, BALANCE.armadillo.health);
+  assert.equal(enemy.maxHealth, BALANCE.armadillo.health + 19 * BALANCE.enemy.healthPerLevel);
+  assert.equal(enemy.health, enemy.maxHealth);
   assert.equal(enemy.radius, BALANCE.armadillo.radius);
   const level20Scale = 1 + (20 - 1) * BALANCE.enemy.damagePerLevel;
   assert.equal(enemy.contactDamage, Math.round(BALANCE.armadillo.walkDamage * level20Scale));
@@ -155,14 +156,30 @@ test('late spawn ticks bring small groups, still within the cap', () => {
   assert.equal(run.enemies.length, BALANCE.spawner.maxEnemiesCap);
 });
 
-test('creatures grow tougher with time: more health and bite, but speed levels off', () => {
+test('creature health and damage grow with the player level when they spawn', () => {
   const { controller, scene } = harness();
-  const { EnemyController, speedBonus, contactScale } = controller;
+  const { EnemyController } = controller;
+  const fresh = new EnemyController(scene, 100, 100, 0);
+  const stronger = new EnemyController(scene, 100, 100, 0, undefined, undefined, 'brown', 10);
+  assert.equal(fresh.maxHealth, BALANCE.enemy.health);
+  assert.equal(fresh.contactDamage, BALANCE.enemy.contactDamage);
+  assert.equal(stronger.maxHealth, fresh.maxHealth + 9 * BALANCE.enemy.healthPerLevel);
+  assert.equal(stronger.health, stronger.maxHealth);
+  assert.equal(stronger.contactDamage, Math.round(fresh.contactDamage * (1 + 9 * BALANCE.enemy.damagePerLevel)));
+
+  const highLevel = new EnemyController(scene, 100, 100, 0, undefined, undefined, 'brown', 100);
+  assert.ok(highLevel.maxHealth > stronger.maxHealth);
+  assert.equal(highLevel.contactDamage, Math.round(fresh.contactDamage * (1 + BALANCE.enemy.maxDamageBonus)));
+});
+
+test('the run clock adds health and speed up to the speed cap', () => {
+  const { controller, scene } = harness();
+  const { EnemyController, speedBonus } = controller;
   assert.equal(speedBonus(100, 1), BALANCE.enemy.speedPerMinute);
   assert.equal(speedBonus(100, 1000), 100 * BALANCE.enemy.maxSpeedBonus, 'capped');
   const fresh = new EnemyController(scene, 100, 100, 0), late = new EnemyController(scene, 100, 100, 10);
   assert.equal(late.health, fresh.health + 10 * BALANCE.enemy.healthPerMinute);
-  assert.equal(late.contactDamage, Math.round(BALANCE.enemy.contactDamage * contactScale(10)));
+  assert.equal(late.contactDamage, fresh.contactDamage);
   const target = { x: 100, y: 10000 };
   late.update(1000, target, 1000);
   assert.ok(late.position.y - 100 <= BALANCE.enemy.speed * (1 + BALANCE.enemy.maxSpeedBonus) + 1e-6, 'never faster than the cap');
@@ -174,13 +191,28 @@ test('sturdier creatures and elites are worth more crystals; elites are tougher 
   for (const variant of ['brown', 'grey', 'doe', 'fawn', 'buck', 'armadillo']) {
     assert.equal(new EnemyController(scene, 0, 0, 0, undefined, undefined, variant).xpValue, BALANCE.enemyXp[variant]);
   }
-  const elite = new EnemyController(scene, 0, 0, 0, undefined, undefined, 'doe');
-  const base = { health: elite.health, contact: elite.contactDamage };
+  const elite = new EnemyController(scene, 0, 0, 0, undefined, undefined, 'doe', 10);
+  const healthBeforePromotion = elite.maxHealth;
   elite.makeElite(); elite.makeElite();
   assert.ok(elite.elite);
-  assert.equal(elite.health, base.health * BALANCE.elite.healthMultiplier, 'promoting twice changes nothing');
+  assert.equal(elite.maxHealth, healthBeforePromotion * BALANCE.elite.healthMultiplier, 'promoting twice changes nothing');
+  assert.equal(elite.health, elite.maxHealth);
   assert.equal(elite.xpValue, BALANCE.enemyXp.doe * BALANCE.elite.xpMultiplier);
-  assert.equal(elite.contactDamage, Math.round(base.contact * BALANCE.elite.damageMultiplier));
+  assert.equal(elite.contactDamage, Math.round(BALANCE.deer.doe.contactDamage * (1 + 9 * BALANCE.enemy.damagePerLevel) * BALANCE.elite.damageMultiplier));
+});
+
+test('acorn throwers scale projectile damage with level and elite status', () => {
+  const run = harness({ level: 12 });
+  const { EnemyController } = run.controller;
+  const levelOne = new EnemyController(run.scene, 100, 100, 0, undefined, undefined, 'grey');
+  assert.equal(levelOne.acornDamage, BALANCE.rangedEnemy.acornDamage);
+  run.update();
+  const thrower = run.enemies[0];
+  assert.equal(thrower.variant, 'grey');
+  const scaledDamage = levelOne.acornDamage * (1 + 11 * BALANCE.enemy.damagePerLevel);
+  assert.equal(thrower.acornDamage, Math.round(scaledDamage));
+  thrower.makeElite();
+  assert.equal(thrower.acornDamage, Math.round(scaledDamage * BALANCE.elite.damageMultiplier));
 });
 
 test('bosses ignore shoves, pulls and roots, resist slows, and hit with their own weight', () => {
@@ -206,7 +238,7 @@ test('after King Frankie, the spawner sends buzzards that fly, swoop harder, and
   const expectedSwoop = Math.round(BALANCE.buzzard.swoopDamage * levelScale);
   assert.equal(bird.variant, 'buzzard');
   assert.equal(bird.sprite.texture.key, 'companion-frankie');
-  assert.equal(bird.health, BALANCE.buzzard.health);
+  assert.equal(bird.health, BALANCE.buzzard.health + (BALANCE.buzzard.unlockLevel - 1) * BALANCE.enemy.healthPerLevel);
   assert.equal(bird.xpValue, BALANCE.enemyXp.buzzard);
   assert.equal(bird.contactDamage, expectedContact);
   assert.equal(bird.sprite.tint, BALANCE.buzzard.tint);

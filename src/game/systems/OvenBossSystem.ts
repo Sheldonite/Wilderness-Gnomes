@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { OVEN, OVEN_LOOK } from '../config/ovenBoss';
 import { OVEN_TEXTURE } from '../config/ovenSprite';
 import { reducedMotion } from '../config/presentation';
-import { scaledBossHealth } from '../core/BossSchedule';
+import { scaledBossHealth } from '../core/EnemyScaling';
 import { OvenEncounter, type OvenPhase } from '../core/OvenEncounter';
 import type { GameManager } from '../core/GameManager';
 import type { SceneryNavigation } from '../core/SceneryNavigation';
@@ -54,7 +54,7 @@ export class OvenBossSystem {
     this.shout = '';
     this.hotShown = false;
     const spawn = { x: player.x + OVEN.spawnDistance, y: player.y };
-    const health = Math.round(scaledBossHealth(OVEN.health, OVEN.healthPerMinute, this.game.getDifficultyMinutes()) * healthMultiplier);
+    const health = scaledBossHealth(OVEN.health, this.game.level, healthMultiplier);
     this.boss = new OvenBoss(this.scene, spawn, this.navigation, this.encounter, health);
     enemies.push(this.boss);
     this.lastPhase = undefined;

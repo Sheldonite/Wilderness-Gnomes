@@ -91,14 +91,15 @@ export class EnemySpawner {
     camera: Phaser.Cameras.Scene2D.Camera,
     difficultyMinutes: number,
     enemies: EnemyController[],
-    count: number = BALANCE.spawner.openingPackCount
+    count: number = BALANCE.spawner.openingPackCount,
+    playerLevel = 1
   ): EnemyController[] {
     const view = this.navigation?.unbounded ? undefined : cameraViewBounds(playerPosition, camera);
     const targetCount = Math.max(1, count);
     const leadCount = Math.min(targetCount, BALANCE.spawner.openingLeadCount);
     const angle = view && view.right - view.left < view.bottom - view.top ? -Math.PI / 2 : Math.PI;
     const lead = this.spawnOpeningFlank(playerPosition, difficultyMinutes, enemies, leadCount,
-      BALANCE.spawner.openingLeadDistance, angle, 1);
+      BALANCE.spawner.openingLeadDistance, angle, playerLevel);
     const remaining = targetCount - lead.length;
     const leadCenter = lead[Math.floor(lead.length / 2)]?.position;
     const leadAngle = leadCenter ? Math.atan2(leadCenter.y - playerPosition.y, leadCenter.x - playerPosition.x) : angle;

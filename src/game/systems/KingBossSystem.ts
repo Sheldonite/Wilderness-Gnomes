@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { KING, KING_LOOK } from '../config/kingBoss';
 import { reducedMotion } from '../config/presentation';
-import { scaledBossHealth } from '../core/BossSchedule';
+import { scaledBossHealth } from '../core/EnemyScaling';
 import { KingEncounter, type GroundRipple, type KingHit, type KingRollLane } from '../core/KingEncounter';
 import type { GameManager } from '../core/GameManager';
 import type { SceneryNavigation } from '../core/SceneryNavigation';
@@ -42,7 +42,7 @@ export class KingBossSystem {
     this.shoutMs = 0;
     // Beside the player rather than above, where the boss bar would hide him.
     const spawn = { x: player.x + KING.spawnDistance, y: player.y };
-    const health = Math.round(scaledBossHealth(KING.health, KING.healthPerMinute, this.game.getDifficultyMinutes()) * healthMultiplier);
+    const health = scaledBossHealth(KING.health, this.game.level, healthMultiplier);
     this.boss = new KingBoss(this.scene, spawn, this.navigation, this.encounter, health); enemies.push(this.boss);
     this.lastPhase = undefined;
     this.hud.querySelector('[role="progressbar"]')!.setAttribute('aria-valuemax', String(health));

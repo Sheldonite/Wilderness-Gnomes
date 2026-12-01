@@ -13,20 +13,24 @@ export const BALANCE = {
     contactDamageCooldownMs: 520,
     separationRadius: 34,
     xpValue: 8,
-    /** Every foe gains this much health per minute of the run. */
-    healthPerMinute: 8,
+    healthPerLevel: 3,
+    /** A small health increase with the run clock alongside the level curve. */
+    healthPerMinute: 2,
     /** Speed rises per minute, but never past this fraction of the creature's own base speed. */
     speedPerMinute: 6,
     maxSpeedBonus: 0.4,
-    /** Contact damage grows by this fraction per minute, so late foes stay dangerous without outrunning you. */
-    damagePerMinute: 0.04,
-    /** Subtle per-level contact damage scaling so enemy danger grows with player level too. */
-    damagePerLevel: 0.03
+    damagePerLevel: 0.03,
+    maxDamageBonus: 0.75
   },
   /** Crystals dropped per creature: sturdier foes are worth more. */
   enemyXp: { brown: 8, grey: 10, scout: 10, hedgehog: 16, fawn: 8, doe: 14, buck: 30, armadillo: 35, buzzard: 26 },
-  /** Bosses shrug off shoves and pulls, and are never slowed below this multiplier. */
-  boss: { slowFloor: 0.7 },
+  boss: {
+    /** Bosses shrug off shoves and pulls, and are never slowed below this multiplier. */
+    slowFloor: 0.7,
+    healthPerLevel: 0.015,
+    damagePerLevel: 0.0125,
+    maxDamageBonus: 0.30
+  },
   encore: { enemyDamageMultiplier: 2, bossDamageMultiplier: 3 },
   elite: {
     firstMs: 45000,

@@ -410,7 +410,7 @@ test('one collision frame can only apply one body hit and direct damage still by
   assert.equal(game.playerStats.health, 73);
 });
 
-test('enemy contact and projectile damage scale after continuing from the victory screen', () => {
+test('boss contact and projectile damage use the spawn level and stack with Encore damage', () => {
   const { load, scene } = loadWithPhaserMocks();
   const { CollisionSystem } = load('src/game/systems/CollisionSystem.ts');
   const { Acorn } = load('src/game/entities/Acorn.ts');
@@ -434,11 +434,13 @@ test('enemy contact and projectile damage scale after continuing from the victor
       `${isBoss ? 'boss' : 'regular enemy'} ${projectile ? 'projectile' : 'contact'} damage`);
   }
 
+  game.level = 11;
   game.update(BOSS_WAIT_MS);
-  assert.equal(schedule.startDue(game.elapsedMs)?.id, 'king');
+  assert.equal(game.startDueBoss()?.id, 'king');
+  game.level = 21;
   for (const isBoss of [false, true]) {
-    assertHitDamage(game, 1, isBoss, false);
-    assertHitDamage(game, 1, isBoss, true);
+    assertHitDamage(game, isBoss ? 1.125 : 1, isBoss, false);
+    assertHitDamage(game, isBoss ? 1.125 : 1, isBoss, true);
   }
 
   assert.equal(schedule.defeat('king', game.elapsedMs), true);
@@ -446,16 +448,16 @@ test('enemy contact and projectile damage scale after continuing from the victor
   game.pause();
   game.resume();
   assertHitDamage(game, 1, false, false);
-  assertHitDamage(game, 1, true, true);
+  assertHitDamage(game, 1.125, true, true);
 
   game.pause('victory');
   game.resume();
   assertHitDamage(game, 2, false, false);
   game.update(BOSS_WAIT_MS);
-  assert.equal(schedule.startDue(game.elapsedMs)?.id, 'siltbeak');
+  assert.equal(game.startDueBoss()?.id, 'siltbeak');
   for (const isBoss of [false, true]) {
-    assertHitDamage(game, isBoss ? 3 : 2, isBoss, false);
-    assertHitDamage(game, isBoss ? 3 : 2, isBoss, true);
+    assertHitDamage(game, isBoss ? 3.75 : 2, isBoss, false);
+    assertHitDamage(game, isBoss ? 3.75 : 2, isBoss, true);
   }
 
   assertHitDamage(new GameManager(), 1, false, false);

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { BUZZARD, BUZZARD_LOOK } from '../config/buzzardBoss';
 import { reducedMotion } from '../config/presentation';
-import { scaledBossHealth } from '../core/BossSchedule';
+import { scaledBossHealth } from '../core/EnemyScaling';
 import { BuzzardEncounter, type BuzzardHit } from '../core/BuzzardEncounter';
 import type { GameManager } from '../core/GameManager';
 import type { SceneryNavigation } from '../core/SceneryNavigation';
@@ -42,7 +42,7 @@ export class BuzzardBossSystem {
     this.gustCone = undefined;
     // He swoops in from off to one side; flying, he needs no clear path.
     const spawn = { x: player.x - BUZZARD.spawnDistance, y: player.y - 60 };
-    const health = Math.round(scaledBossHealth(BUZZARD.health, BUZZARD.healthPerMinute, this.game.getDifficultyMinutes()) * healthMultiplier);
+    const health = scaledBossHealth(BUZZARD.health, this.game.level, healthMultiplier);
     this.boss = new BuzzardBoss(this.scene, spawn, this.navigation, this.encounter, health); enemies.push(this.boss);
     this.lastPhase = undefined;
     this.hud.querySelector('[role="progressbar"]')!.setAttribute('aria-valuemax', String(health));

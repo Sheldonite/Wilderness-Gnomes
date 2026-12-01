@@ -1,6 +1,6 @@
 /** Wonky, the lopsided old stag: three points on his left antler, five on his right. */
 export const STAG = {
-  name: 'Wonky', health: 15000, healthPerMinute: 300, contactDamage: 24,
+  name: 'Wonky', health: 15000, contactDamage: 24,
   radius: 34, speed: 96, standOff: 230,
   spawnDistance: 380, introductionMs: 2000,
   windupMs: 750, enragedWindupMs: 500,

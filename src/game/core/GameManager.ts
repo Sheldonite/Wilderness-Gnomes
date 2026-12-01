@@ -17,6 +17,7 @@ import type {
   UpgradeSource
 } from './types';
 import { BossSchedule } from './BossSchedule';
+import { bossDamageMultiplier } from './EnemyScaling';
 import { createRunId, marketBonuses, type MarketProfile } from './MarketProgress';
 import { WOODLAND_SHRINE_REWARD, type ShrineReward } from './RunEvents';
 
@@ -39,6 +40,7 @@ export class GameManager {
   /** Set once the final boss falls; the run may continue as an encore. */
   victorious = false;
   private encoreState: 'inactive' | 'offered' | 'active' = 'inactive';
+  private playerLevelAtBossSpawn?: number;
   elapsedMs = 0;
   kills = 0;
   level = 1;
@@ -375,6 +377,16 @@ export class GameManager {
     }
   }
 
+  startDueBoss(skipCountdown = false) {
+    if (this.state !== 'Playing') return;
+    const { bossSchedule, elapsedMs } = this;
+    const remainingMs = skipCountdown ? bossSchedule.upcoming(elapsedMs)?.remainingMs ?? 0 : 0;
+    const next = bossSchedule.startDue(elapsedMs + remainingMs);
+    // Keep the spawn level for any projectiles still in flight after the encounter ends.
+    if (next) this.playerLevelAtBossSpawn = this.level;
+    return next;
+  }
+
   damagePlayer(amount: number, source: PlayerDamageSource = 'direct'): void {
     if (this.state !== 'Playing') {
       return;
@@ -402,11 +414,12 @@ export class GameManager {
         return;
       }
     }
+    const fromBoss = source === 'boss-contact' || source === 'boss-direct';
     let damage = amount * this.marketBonuses.damageTakenMultiplier;
+    if (fromBoss) damage *= bossDamageMultiplier(this.playerLevelAtBossSpawn ?? this.level);
     if (this.encoreState === 'active') {
-      const fromBoss = source === 'boss-contact' || source === 'boss-direct';
-      const { bossDamageMultiplier, enemyDamageMultiplier } = BALANCE.encore;
-      damage *= fromBoss ? bossDamageMultiplier : enemyDamageMultiplier;
+      const { encore } = BALANCE;
+      damage *= fromBoss ? encore.bossDamageMultiplier : encore.enemyDamageMultiplier;
     }
     const healthBefore = this.playerStats.health;
     this.playerStats.health = Math.max(0, healthBefore - damage);

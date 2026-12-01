@@ -10,7 +10,7 @@ import { EnemyController, type EnemyVariant } from '../entities/EnemyController'
 import { distanceSq } from '../utils/math';
 import type { EnemySpawner } from './EnemySpawner';
 
-interface PendingStampede { lane: StampedeLane; warnMs: number; count: number; variants: EnemyVariant[]; level: number }
+interface PendingStampede { lane: StampedeLane; warnMs: number; count: number; variants: EnemyVariant[] }
 export interface WoodlandShrine { position: Vector2Like; spawnedAtMs: number; collected: boolean }
 
 const VARIANT_NAMES: Record<EnemyVariant, string> = {
@@ -76,7 +76,7 @@ export class RunEventSystem {
     this.pending = this.pending.filter(p => {
       p.warnMs -= deltaMs;
       if (p.warnMs > 0) return true;
-      this.spawnRunners(p, minutes, enemies);
+      this.spawnRunners(p, level, minutes, enemies);
       return false;
     });
     const collectSq = BALANCE.events.shrineCollectRange ** 2;
@@ -201,17 +201,17 @@ export class RunEventSystem {
       const through = { x: center.x + (Math.random() - .5) * 160, y: center.y + (Math.random() - .5) * 160 };
       const variants = Array.from({ length: count }, (): EnemyVariant =>
         level >= BALANCE.deer.unlockLevel && Math.random() >= .4 ? 'doe' : 'fawn');
-      this.pending.push({ lane: stampedeLane(through, angle, e.stampedeLength), warnMs: e.stampedeWarnMs + i * 250, count, variants, level });
+      this.pending.push({ lane: stampedeLane(through, angle, e.stampedeLength), warnMs: e.stampedeWarnMs + i * 250, count, variants });
     }
   }
 
-  private spawnRunners(p: PendingStampede, minutes: number, enemies: EnemyController[]): void {
+  private spawnRunners(p: PendingStampede, level: number, minutes: number, enemies: EnemyController[]): void {
     const e = BALANCE.events;
     stampedeStarts(p.lane, p.count, e.stampedeSpacing).forEach((start, i) => {
       if (enemies.length >= BALANCE.spawner.maxEnemiesCap + e.capAllowance) return;
       const spot = this.navigation.nearest(this.navigation.constrain(start, 30), 30);
       if (this.navigation.blocked(spot, 22)) return;
-      const deer = new EnemyController(this.scene, spot.x, spot.y, minutes, this.navigation, undefined, p.variants[i], p.level);
+      const deer = new EnemyController(this.scene, spot.x, spot.y, minutes, this.navigation, undefined, p.variants[i], level);
       deer.stampede(p.lane.direction, p.lane.length + i * e.stampedeSpacing, e.stampedeSpeed);
       enemies.push(deer);
     });

@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { STAG, STAG_LOOK } from '../config/stagBoss';
 import { reducedMotion } from '../config/presentation';
-import { scaledBossHealth } from '../core/BossSchedule';
+import { scaledBossHealth } from '../core/EnemyScaling';
 import { StagEncounter, type StagHit } from '../core/StagEncounter';
 import type { GameManager } from '../core/GameManager';
 import type { SceneryNavigation } from '../core/SceneryNavigation';
@@ -50,7 +50,7 @@ export class StagBossSystem {
     this.roarMs = -1;
     this.rutShown = false;
     const spawn = { x: player.x - STAG.spawnDistance, y: player.y };
-    const health = Math.round(scaledBossHealth(STAG.health, STAG.healthPerMinute, this.game.getDifficultyMinutes()) * healthMultiplier);
+    const health = scaledBossHealth(STAG.health, this.game.level, healthMultiplier);
     this.boss = new StagBoss(this.scene, spawn, this.navigation, this.encounter, health); enemies.push(this.boss);
     this.lastPhase = undefined;
     this.hud.querySelector('[role="progressbar"]')!.setAttribute('aria-valuemax', String(health));

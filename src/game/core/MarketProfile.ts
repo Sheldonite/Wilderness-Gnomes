@@ -1,6 +1,7 @@
 import type { WeaponId } from './types';
 import {
   COSMETIC_SLOTS,
+  MARKET_LEGACY_RANK_LEVELS,
   getCosmeticSlot,
   getMarketItem,
   type CosmeticId,
@@ -13,10 +14,12 @@ export type AnyWeaponId = WeaponId | 'boomerang' | 'lantern';
 
 export const MARKET_STORAGE_KEY = 'wilderness-gnomes-market-v1';
 export const MARKET_CORRUPT_BACKUP_KEY = `${MARKET_STORAGE_KEY}-corrupt-backup`;
+const SHOP_VERSION = 3;
+const LEGACY_TRACK_MAX_RANK = 3;
 
 export interface MarketProfile {
   version: 1;
-  shopVersion: 2;
+  shopVersion: typeof SHOP_VERSION;
   equippedWeapon: AnyWeaponId;
   equippedCosmetics: EquippedCosmetics;
   gold: number;
@@ -60,7 +63,7 @@ export function grantedCharacterRanks(): Partial<Record<MarketItemId, number>> {
 export function emptyMarketProfile(): MarketProfile {
   return {
     version: 1,
-    shopVersion: 2,
+    shopVersion: SHOP_VERSION,
     equippedWeapon: 'spell',
     equippedCosmetics: emptyEquippedCosmetics(),
     gold: 0,
@@ -92,15 +95,20 @@ export function parseMarketProfile(serialized: string): MarketProfile | null {
     const value: unknown = JSON.parse(serialized);
     if (!isRecord(value) || value.version !== 1 || !Number.isSafeInteger(value.gold)
       || (value.gold as number) < 0 || !isRecord(value.ranks) || !Array.isArray(value.settledRuns)) return null;
+    const shopVersion = value.shopVersion;
+    if (shopVersion !== undefined && shopVersion !== 2 && shopVersion !== SHOP_VERSION) return null;
+
     const ranks: MarketProfile['ranks'] = {};
     for (const [id, rank] of Object.entries(value.ranks)) {
       const item = getMarketItem(id);
-      if (!item || !Number.isInteger(rank) || (rank as number) < 0 || (rank as number) > item.maxRank) return null;
-      ranks[item.id] = rank as number;
+      if (!item || typeof rank !== 'number' || !Number.isInteger(rank) || rank < 0) return null;
+      const migrateRank = shopVersion !== SHOP_VERSION && item.track;
+      const maxRank = migrateRank ? LEGACY_TRACK_MAX_RANK : item.maxRank;
+      if (rank > maxRank) return null;
+      ranks[item.id] = migrateRank ? rank * MARKET_LEGACY_RANK_LEVELS : rank;
     }
     // Existing players keep the characters and arms that were freely available before shops.
-    if (value.shopVersion === undefined) { ranks['unlock-crossbow'] = 1; }
-    else if (value.shopVersion !== 2) return null;
+    if (shopVersion === undefined) ranks['unlock-crossbow'] = 1;
     // Everyone is on the roster now, whether or not this save ever paid for them.
     Object.assign(ranks, grantedCharacterRanks());
     const equippedWeapon = value.equippedWeapon ?? 'spell';
@@ -138,7 +146,7 @@ export function parseMarketProfile(serialized: string): MarketProfile | null {
       !collectedRocks.every(validRunId) || new Set(collectedRocks).size !== collectedRocks.length) return null;
     return {
       version: 1,
-      shopVersion: 2,
+      shopVersion: SHOP_VERSION,
       equippedWeapon: equippedWeapon as AnyWeaponId,
       equippedCosmetics,
       gold: value.gold as number,

@@ -409,6 +409,9 @@ test('UIManager constructor and update stay backward-compatible without options 
     assert.equal(dom.uiRoot.querySelector('.status-strip').hidden, true);
     assert.equal(dom.uiRoot.querySelector('.touch-controls').hidden, true);
 
+    ui.update({ ...bareSnap, health: 100.375, maxHealth: 100.375 });
+    assert.equal(dom.uiRoot.querySelector('.health-value').textContent, '100.375 / 100.375');
+
     dom.uiRoot.querySelector('.pause-button').click();
     assert.equal(pausedCalls, 1);
     ui.destroy();

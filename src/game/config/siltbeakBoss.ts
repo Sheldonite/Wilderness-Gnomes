@@ -1,5 +1,5 @@
 export const SILTBEAK = {
-  name: 'Siltbeak, Keeper of the Crossing', health: 38000, healthPerMinute: 500, contactDamage: 7,
+  name: 'Siltbeak, Keeper of the Crossing', health: 38000, contactDamage: 7,
   radius: 36, speed: 115, standOff: 108, spawnDistance: 300, introductionMs: 1800, stalkingMs: 350,
   jabRadius: 44, jabRange: 170, jabWindupMs: 700, jabDamage: 12, jabRecoveryMs: 800, jabGapMs: 300,
   snagMs: 2200, snagVulnerability: 1.3, mudPatchRadius: 58,
