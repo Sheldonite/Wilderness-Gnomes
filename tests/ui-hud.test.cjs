@@ -610,6 +610,65 @@ test('showLevelUp supports Reroll (R) in-place updates and Skip (S / 0)', () => 
   }
 });
 
+test('showLevelUp shows the resulting rank and reserves flames for the Awakening offer', () => {
+  const dom = setupDom();
+  try {
+    const game = new GameManager('spell', undefined, 'wizard');
+    const upgrades = new UpgradeSystem();
+    const stats = game.playerStats;
+    stats.level = 10;
+    stats.abilityRanks['firefly-orbit'] = 1;
+    stats.abilityRanks['bramble-snare'] = 4;
+    stats.abilityRanks['spore-trail'] = 5;
+    stats.abilityRanks['acorn-shower'] = 9;
+    stats.upgradeCounts['move-speed'] = 2;
+
+    const available = upgrades.getAvailable(stats);
+    const offer = id => available.find(choice => choice.id === id);
+    const ui = new UIManager(game, () => {}, CHARACTER, 'p.png', 'c.png');
+    ui.showLevelUp([
+      offer('firefly-orbit'), offer('woodland-magnet'), offer('move-speed')
+    ], choice => upgrades.applyUpgrade(choice, stats), 'level', undefined, {
+      rerollsRemaining: 1,
+      onReroll: () => [offer('bramble-snare'), offer('spore-trail'), offer('acorn-shower')]
+    });
+
+    const [repeat, newAbility, stat] = dom.uiRoot.querySelectorAll('.upgrade-card');
+    assert.equal(repeat.querySelector('.upgrade-rank-value')?.textContent, '2/10');
+    assert.equal(newAbility.querySelector('.upgrade-rank-value')?.textContent, '1/10');
+    assert.equal(stat.querySelector('.upgrade-rank-value'), null);
+    assert.equal(stat.querySelector('.upgrade-pick-value')?.textContent, '3×');
+    assert.equal(dom.uiRoot.querySelectorAll('.upgrade-awakening-flames').length, 0);
+
+    dom.uiRoot.querySelector('.reroll-button').click();
+    const [awakening, postAwakening, ascension] = dom.uiRoot.querySelectorAll('.upgrade-card');
+    assert.equal(awakening.querySelector('.upgrade-rank-value')?.textContent, '5/10');
+    assert.ok(awakening.classList.contains('is-rerolled'));
+    assert.ok(awakening.classList.contains('is-awakening'));
+    assert.match(awakening.textContent, /AWAKENING/);
+    assert.equal(awakening.querySelector('.upgrade-awakening-flames')?.getAttribute('aria-hidden'), 'true');
+    assert.equal(postAwakening.querySelector('.upgrade-rank-value')?.textContent, '6/10');
+    assert.equal(postAwakening.classList.contains('is-awakening'), false);
+    assert.equal(ascension.querySelector('.upgrade-rank-value')?.textContent, '10/10');
+    assert.ok(ascension.classList.contains('is-ascension'));
+    assert.match(ascension.textContent, /ASCENSION/);
+    assert.equal(dom.uiRoot.querySelectorAll('.upgrade-awakening-flames').length, 1);
+
+    dom.mockWindow.dispatchEvent({ type: 'keydown', key: '1' });
+    assert.equal(stats.abilityRanks['bramble-snare'], 5);
+    assert.match(dom.uiRoot.querySelector('.upgrade-receipt').textContent, /Thornwall.*5\/10/);
+
+    ui.showLevelUp(upgrades.getBossChoices(stats), () => {}, 'boss');
+    const relic = dom.uiRoot.querySelector('.boss-relic');
+    assert.equal(relic.querySelector('.upgrade-rank-value')?.textContent, '1/3');
+    assert.equal(relic.querySelector('.upgrade-awakening-flames'), null);
+
+    ui.destroy();
+  } finally {
+    dom.teardown();
+  }
+});
+
 test('showGameOver renders sorted HOW YOU FOUGHT damage breakdown bars', () => {
   const dom = setupDom();
   try {

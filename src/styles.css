@@ -125,7 +125,7 @@ kbd{font:10px "Segoe UI",sans-serif;border:1px solid currentColor;border-radius:
 .storybook-panel .eyebrow{color:#778252;font-size:9px;margin:0 0 12px;letter-spacing:2.4px}
 .storybook-panel h2{font:normal 39px/1.15 Georgia,serif;letter-spacing:-1px;margin:0 0 12px}
 .panel-intro{font:14px/1.6 Georgia,serif;color:#778064;margin:0 0 25px}
-.upgrade-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.upgrade-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .upgrade-card{position:relative;display:flex;align-items:center;flex-direction:column;text-align:center;min-height:279px;border:1px solid #b9bc9380;border-radius:6px;padding:25px 15px 17px;color:#2e4633;background:linear-gradient(#fffbee,#e9e6cc);transition:transform .2s,border-color .2s,box-shadow .2s}
 .upgrade-card:hover{transform:translateY(-5px);border-color:#a58d4b;box-shadow:0 7px 15px #73825a26}
 .upgrade-card:focus-visible{outline-color:#8a7438;outline-width:2px;outline-offset:3px}
@@ -453,10 +453,11 @@ body:has(.storybook-overlay) .ability-review-controls{display:none}
 .upgrade-panel .panel-emblem{display:none}
 .upgrade-panel .panel-intro{margin-bottom:12px}
 .upgrade-card.owned-upgrade{border:2px solid #a98539;background:linear-gradient(#fff8dd,#e8e5c6)}
-.upgrade-rank{font:bold 17px Georgia,serif;color:#74521f;margin-top:8px}
-.rank-pips{display:flex;gap:5px;margin:7px 0}
-.rank-pips i{width:20px;height:7px;border-radius:5px;background:#cbd0b2}
-.rank-pips .filled{background:#587344}.rank-pips .next{background:#c7973c;outline:1px solid #8b6329}
+.upgrade-rank{display:inline-flex;align-items:center;gap:8px;margin-top:9px;white-space:nowrap}
+.upgrade-rank small{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.upgrade-rank b{font-size:clamp(28px,3.2vw,37px);font-variant-numeric:lining-nums tabular-nums;line-height:1}
+.rank-pips{display:flex;width:min(100%,142px);gap:3px;margin-top:7px}
+.rank-pips i{flex:1;min-width:0;height:5px;border-radius:2px}
 .upgrade-comparison{display:grid;gap:7px;width:100%;margin:10px 0;text-align:left;font-size:13px;line-height:1.25}
 .upgrade-comparison>span{display:flex;flex-direction:column;gap:3px}
 .upgrade-comparison small{font-size:9px;letter-spacing:1px;color:#697453}

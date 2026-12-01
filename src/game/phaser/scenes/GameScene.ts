@@ -49,7 +49,8 @@ import { CompassSystem, type CompassTarget } from '../../systems/CompassSystem';
 import { AbilitySystem } from '../../systems/AbilitySystem';
 import { audioSystem } from '../../systems/AudioSystem';
 import { CombatResolver, type CombatTarget } from '../../core/CombatResolver';
-import { ABILITY_IDS } from '../../config/abilities';
+import { isAbility } from '../../core/UpgradeProgress';
+import { ABILITY_IDS, AWAKENING_RANK } from '../../config/abilities';
 import { MYSTERY_SPRITE_KEY } from '../../config/companionSprite';
 import { MIDNIGHT_SPRITE_KEY } from '../../config/midnightSprite';
 import { FRANKIE_PORTRAIT_KEY } from '../../config/frankieSprite';
@@ -1033,7 +1034,7 @@ export class GameScene extends Phaser.Scene {
     this.uiManager.showLevelUp(
       choices,
       (choice) => {
-        audioSystem.play('upgrade-pick');
+        audioSystem.play(isAbility(choice.id) && choice.rank === AWAKENING_RANK ? 'awakening' : 'upgrade-pick');
         if (useBossChoices) this.upgradeSystem.applyBossUpgrade(choice, this.gameManager);
         else this.upgradeSystem.applyUpgrade(choice, this.gameManager.playerStats);
         this.abilities.sync(this.player.position, this.gameManager.wardStatus, this.gameManager.wardLeaves);

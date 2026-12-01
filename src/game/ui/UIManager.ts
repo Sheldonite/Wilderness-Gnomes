@@ -6,7 +6,7 @@ import type { HudSnapshot, UpgradeDefinition, UpgradeId, UpgradeSource } from '.
 import type { PlayerCharacterDefinition } from '../config/playerCharacters';
 import { formatTime } from '../utils/math';
 import { icon, UPGRADE_ICONS } from './icons';
-import { ABILITY_IDS, ABILITY_NAMES, describeAbility, MAX_ABILITY_RANK } from '../config/abilities';
+import { ABILITY_IDS, ABILITY_NAMES, ASCENSION_RANK, AWAKENING_RANK, describeAbility, MAX_ABILITY_RANK, tierName } from '../config/abilities';
 import { CROSSBOW_STAT_UPGRADES, WEAPON_STAT_UPGRADES, WEAPONS } from '../config/weapons';
 import { COMPANION_NAMES, MAX_COMPANION_RANK, describeCompanionRank, levelForCompanionRank } from '../config/companions';
 
@@ -402,23 +402,50 @@ export class UIManager {
       this.choices = [];
       list.innerHTML = '';
       currentChoices.forEach((choice, index) => {
+        const id = choice.id;
         const progress = upgradePreview(choice, this.gameManager.playerStats);
+        const ability = isAbility(id);
+        const awakening = ability && progress.next === AWAKENING_RANK;
+        const ascension = ability && progress.next === ASCENSION_RANK;
+        const name = upgradeName(id, this.gameManager.playerStats);
+        const milestoneName = ability && (awakening || ascension) ? tierName(id, progress.next) : undefined;
         const button = document.createElement('button');
         button.type = 'button';
+        button.setAttribute('aria-keyshortcuts', String(index + 1));
         button.className = `upgrade-card ${progress.current ? 'owned-upgrade' : 'new-upgrade'}`;
-        if (isBossAbility(choice.id)) button.classList.add('boss-relic');
+        if (isBossAbility(id)) button.classList.add('boss-relic');
+        if (awakening) button.classList.add('is-awakening');
+        if (ascension) button.classList.add('is-ascension');
         if (rerolled) button.classList.add('is-rerolled');
-        const artIcon = WEAPON_STAT_UPGRADES[this.gameManager.playerStats.weaponId]?.[choice.id]?.icon
-          ?? (this.gameManager.playerStats.weaponId === 'crossbow' ? CROSSBOW_STAT_UPGRADES[choice.id]?.icon : undefined)
-          ?? UPGRADE_ICONS[choice.id];
+        const artIcon = WEAPON_STAT_UPGRADES[this.gameManager.playerStats.weaponId]?.[id]?.icon
+          ?? (this.gameManager.playerStats.weaponId === 'crossbow' ? CROSSBOW_STAT_UPGRADES[id]?.icon : undefined)
+          ?? UPGRADE_ICONS[id];
         const summary = upgradeSummary(choice, this.gameManager.playerStats);
         const changes = progress.current ? upgradeChanges(choice, this.gameManager.playerStats) : '';
+        const category = awakening ? 'AWAKENING' : ascension ? 'ASCENSION' : boss ? 'BOSS RELIC' : progress.current ? 'UPGRADE' : 'NEW';
+        const pips = progress.capped ? Array.from({ length: progress.maxRank }, (_, i) => {
+          const rank = i + 1;
+          return `<i class="${rank <= progress.current ? 'filled' : rank === progress.next ? 'next' : ''}"></i>`;
+        }).join('') : '';
+        const rankDisplay = progress.capped
+          ? `<span class="upgrade-rank"><small>Rank</small><b class="upgrade-rank-value">${progress.next}/${progress.maxRank}</b></span><span class="rank-pips" aria-hidden="true">${pips}</span>`
+          : `<span class="upgrade-rank"><small>Picks</small><b class="upgrade-pick-value">${progress.next}×</b></span>`;
         button.title = choice.description;
-        button.innerHTML = `<span class="upgrade-number">0${index + 1}</span><span class="upgrade-art">${icon(artIcon)}</span><span class="upgrade-category">${boss ? 'BOSS RELIC' : progress.current ? 'UPGRADE' : 'NEW'}</span><strong>${upgradeName(choice.id, this.gameManager.playerStats)}</strong>${progress.capped ? `<span class="upgrade-rank">Rank ${progress.current} &rarr; ${progress.next} / ${progress.maxRank}${isAbility(choice.id) && progress.next === MAX_ABILITY_RANK ? ' · ASCENSION' : isAbility(choice.id) && progress.next === 5 ? ' · AWAKENING' : ''}</span>` : `<span class="upgrade-rank">Picks ${progress.current} &rarr; ${progress.next}</span>`}<span class="upgrade-description">${summary}</span>${changes ? `<span class="upgrade-changes">${changes}</span>` : ''}<span class="upgrade-select">Choose ${icon('arrow')}</span>`;
+        button.innerHTML = `
+          ${awakening ? '<span class="upgrade-awakening-flames" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>' : ''}
+          <kbd class="upgrade-number" aria-hidden="true">${index + 1}</kbd>
+          <span class="upgrade-art">${icon(artIcon)}</span>
+          <span class="upgrade-category">${category}</span>
+          <strong>${milestoneName ?? name}</strong>
+          ${milestoneName ? `<span class="upgrade-base-name">${name}</span>` : ''}
+          ${rankDisplay}
+          <span class="upgrade-description">${summary}</span>
+          ${changes ? `<span class="upgrade-changes">${changes}</span>` : ''}
+          <span class="upgrade-select">Choose ${icon('arrow')}</span>`;
         const select = () => {
           if (selected) return; selected = true;
           this.clearOverlay(); onChoose(choice); this.refreshBuild();
-          const receiptTitle = isAbility(choice.id) ? choice.title : upgradeName(choice.id, this.gameManager.playerStats);
+          const receiptTitle = ability ? choice.title : upgradeName(id, this.gameManager.playerStats);
           this.showReceipt(
             `${receiptTitle} · Rank ${progress.next}${progress.capped ? `/${progress.maxRank}` : ''}`,
             `${progress.before} &rarr; ${progress.after}`
