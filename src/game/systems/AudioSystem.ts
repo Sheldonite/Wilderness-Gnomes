@@ -1,9 +1,12 @@
 import type Phaser from 'phaser';
+import { recordedTrack } from '../config/recordedMusic';
+import type { BossId } from '../core/BossSchedule';
 import {
   SoundPreferences,
   soundPreferences,
   type SoundSettings
 } from '../core/SoundPreferences';
+import { RECORDED_CROSSFADE_MS, RecordedMusic, type MusicElement } from './RecordedMusic';
 
 export type SoundId =
   | 'shot-spell'
@@ -126,6 +129,8 @@ export interface AudioContextLike {
 export interface AudioSystemOptions {
   preferences?: SoundPreferences;
   createContext?: () => AudioContextLike | null;
+  createMusicElement?: (url: string) => MusicElement | null;
+  resolveMusicTrack?: (mode: MusicMode, bossId?: BossId) => string | undefined;
   now?: () => number;
 }
 
@@ -188,6 +193,7 @@ interface MusicPattern {
 
 const SFX_HEADROOM = 0.72;
 const MUSIC_HEADROOM = 0.28;
+const RECORDED_MUSIC_HEADROOM = 0.75;
 const MUSIC_CROSSFADE_SEC = 0.24;
 const XP_COMBO_WINDOW_MS = 350;
 const XP_BASE_HZ = 659.25; // E5 warm crystal chime
@@ -348,14 +354,15 @@ function emitRemoveListener(
 }
 
 /**
- * Procedural Web Audio synthesizer for Wilderness Gnomes SFX and ambient woodland/market music.
- * Requires zero external audio assets and safely no-ops when Web Audio is unavailable or suspended.
+ * Recorded soundtrack playback and procedural Web Audio for effects and fallback music.
  */
 export class AudioSystem {
   private readonly preferences: SoundPreferences;
   private readonly createContext: () => AudioContextLike | null;
   private readonly customNow?: () => number;
   private readonly unsubscribePreferences: () => void;
+  private readonly recorded: RecordedMusic;
+  private readonly resolveMusicTrack: NonNullable<AudioSystemOptions['resolveMusicTrack']>;
   private readonly lastPlayedAt = new Map<SoundId, TimestampSample>();
   private readonly fadingMusicTracks = new Set<MusicTrack>();
   private readonly sceneDetachers = new Map<object, () => void>();
@@ -369,6 +376,9 @@ export class AudioSystem {
   private noiseBuffer: unknown = null;
 
   private musicMode: MusicMode = 'silent';
+  private musicBoss?: BossId;
+  private musicUnlocked = false;
+  private proceduralMode?: Exclude<MusicMode, 'silent'>;
   private musicTimer: ReturnType<typeof setInterval> | null = null;
   private musicTrack: MusicTrack | null = null;
   private musicStep = 0;
@@ -382,6 +392,13 @@ export class AudioSystem {
     this.preferences = options.preferences ?? soundPreferences;
     this.createContext = options.createContext ?? defaultCreateContext;
     this.customNow = options.now;
+    this.resolveMusicTrack = options.resolveMusicTrack ?? recordedTrack;
+    this.recorded = new RecordedMusic(
+      options.createMusicElement ?? (url => typeof Audio === 'function' ? new Audio(url) : null),
+      () => this.stopMusicLoop(true, RECORDED_CROSSFADE_MS / 1000),
+      crossfade => this.maybeStartMusicLoop(crossfade)
+    );
+    this.recorded.setVolume(this.preferences.muted ? 0 : this.preferences.musicVolume * RECORDED_MUSIC_HEADROOM);
     this.unsubscribePreferences = this.preferences.subscribe(settings => {
       this.applyPreferences(settings);
     });
@@ -414,18 +431,30 @@ export class AudioSystem {
   }
 
   /** Crossfades soundtracks on a mode change and stops cleanly on 'silent'. */
-  setMusicMode(mode: MusicMode): void {
+  setMusicMode(mode: MusicMode, bossId?: BossId): void {
     if (this.destroyed) return;
-    if (mode !== this.musicMode) {
-      this.musicMode = mode;
-      this.musicStep = 0;
-      this.stopMusicLoop(mode !== 'silent');
+    const nextBoss = mode === 'boss' ? bossId : undefined;
+    if (mode === this.musicMode && nextBoss === this.musicBoss) return;
+    this.musicMode = mode;
+    this.musicBoss = nextBoss;
+    if (mode === 'silent') {
+      this.recorded.clear();
+      this.recorded.pause();
+      this.stopMusicLoop();
+      this.proceduralMode = undefined;
+      return;
     }
-    this.maybeStartMusicLoop();
+    this.syncMusic();
   }
 
   getMusicMode(): MusicMode {
     return this.musicMode;
+  }
+
+  prefetchMusic(mode: MusicMode, bossId?: BossId): void {
+    if (this.destroyed || mode === 'silent' || this.isMuted() || this.preferences.musicVolume <= 0) return;
+    const url = this.resolveMusicTrack(mode, bossId);
+    if (url) this.recorded.prefetch(url, mode === 'woods');
   }
 
   /** Flips mute state, persists via SoundPreferences, and returns the new muted status. */
@@ -465,6 +494,9 @@ export class AudioSystem {
   async unlock(): Promise<boolean> {
     if (this.destroyed) return false;
     const ctx = this.ensureContext();
+    this.musicUnlocked = true;
+    // HTML media play must be requested within the gesture, before awaiting Web Audio.
+    this.syncMusic(true);
     if (!ctx || ctx.state === 'closed') return false;
 
     if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
@@ -480,8 +512,7 @@ export class AudioSystem {
 
     if (this.destroyed || ctx.state !== 'running') return false;
     this.ensureGraph(ctx);
-    this.clearGestureListeners();
-    this.maybeStartMusicLoop();
+    this.syncMusic();
     return true;
   }
 
@@ -537,23 +568,25 @@ export class AudioSystem {
       };
     } | undefined;
 
-    if (!this.isContextRunning()) {
-      if (typeof input?.on === 'function') {
-        input.on('pointerdown', onGesture);
-        cleanGestures.push(() => input.off?.('pointerdown', onGesture));
-      }
-      if (typeof input?.keyboard?.on === 'function') {
-        input.keyboard.on('keydown', onGesture);
-        cleanGestures.push(() => input.keyboard?.off?.('keydown', onGesture));
-      }
-      if (typeof globalThis.window?.addEventListener === 'function') {
-        globalThis.window.addEventListener('pointerdown', onGesture, { passive: true });
-        globalThis.window.addEventListener('keydown', onGesture, { passive: true });
-        cleanGestures.push(() => {
-          globalThis.window?.removeEventListener?.('pointerdown', onGesture);
-          globalThis.window?.removeEventListener?.('keydown', onGesture);
-        });
-      }
+    if (typeof input?.on === 'function') {
+      input.on('pointerdown', onGesture);
+      cleanGestures.push(() => input.off?.('pointerdown', onGesture));
+    }
+    if (typeof input?.keyboard?.on === 'function') {
+      input.keyboard.on('keydown', onGesture);
+      cleanGestures.push(() => input.keyboard?.off?.('keydown', onGesture));
+    }
+    if (typeof globalThis.window?.addEventListener === 'function') {
+      // A touch gesture grants playback on release in some browsers.
+      const onTouch = (event: PointerEvent) => { if (event.pointerType === 'touch') onGesture(); };
+      globalThis.window.addEventListener('pointerdown', onGesture, { passive: true });
+      globalThis.window.addEventListener('pointerup', onTouch, { passive: true });
+      globalThis.window.addEventListener('keydown', onGesture, { passive: true });
+      cleanGestures.push(() => {
+        globalThis.window?.removeEventListener?.('pointerdown', onGesture);
+        globalThis.window?.removeEventListener?.('pointerup', onTouch);
+        globalThis.window?.removeEventListener?.('keydown', onGesture);
+      });
     }
 
     const cleanupGestures = () => {
@@ -583,10 +616,11 @@ export class AudioSystem {
     return detach;
   }
 
-  /** Stops all procedural music, detaches scenes, unsubscribes preferences, and closes AudioContext. */
+  /** Stops playback, detaches scenes, unsubscribes preferences, and closes the audio context. */
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.recorded.destroy();
     this.stopMusicLoop();
     this.clearGestureListeners();
     for (const detach of [...this.sceneDetachers.values()]) {
@@ -636,10 +670,6 @@ export class AudioSystem {
     return this.ctx;
   }
 
-  private isContextRunning(): boolean {
-    return this.ctx !== null && this.ctx.state === 'running';
-  }
-
   private ensureGraph(ctx: AudioContextLike): void {
     if (this.masterGain && this.sfxGain && this.musicGain) return;
     const now = Math.max(0, ctx.currentTime || 0);
@@ -672,11 +702,13 @@ export class AudioSystem {
     if (this.musicGain) {
       setParam(this.musicGain.gain, settings.musicVolume * MUSIC_HEADROOM, now);
     }
+    this.recorded.setVolume(settings.muted ? 0 : settings.musicVolume * RECORDED_MUSIC_HEADROOM);
 
     if (settings.muted || settings.musicVolume <= 0) {
+      this.recorded.pause();
       this.stopMusicLoop();
     } else if (this.musicMode !== 'silent') {
-      this.maybeStartMusicLoop();
+      this.syncMusic();
     }
   }
 
@@ -719,22 +751,42 @@ export class AudioSystem {
     return semitoneFrequency(XP_BASE_HZ, XP_SEMITONES[this.xpStreak]);
   }
 
-  private maybeStartMusicLoop(): void {
-    if (this.destroyed || this.musicMode === 'silent' || this.isMuted() || this.musicTimer !== null) return;
-    if (this.preferences.musicVolume <= 0) return;
+  private syncMusic(fromGesture = false): void {
+    if (this.destroyed || this.musicMode === 'silent' || this.isMuted() || this.preferences.musicVolume <= 0) return;
+    const url = this.musicUnlocked ? this.resolveMusicTrack(this.musicMode, this.musicBoss) : undefined;
+    if (!url) {
+      this.maybeStartMusicLoop(this.recorded.clear());
+      return;
+    }
+    const playingOrPending = this.recorded.select(url, this.musicMode === 'woods', fromGesture);
+    if (!playingOrPending) {
+      this.maybeStartMusicLoop(this.recorded.fadeOut());
+    } else if (!this.recorded.hasActiveTrack && this.musicTimer === null) {
+      this.maybeStartMusicLoop();
+    }
+  }
+
+  private maybeStartMusicLoop(crossfadeFromRecording = false): void {
+    const mode = this.musicMode;
+    if (this.destroyed || mode === 'silent' || this.isMuted() || this.preferences.musicVolume <= 0) return;
+    if (this.proceduralMode !== mode) {
+      this.stopMusicLoop(true);
+      this.proceduralMode = mode;
+      this.musicStep = 0;
+    }
+    if (this.musicTimer !== null) return;
 
     const ctx = this.ensureContext();
     if (!ctx || ctx.state !== 'running') return;
     this.ensureGraph(ctx);
     if (!this.musicGain) return;
 
-    const mode = this.musicMode;
     const pattern = MUSIC_PATTERNS[mode];
     const gain = ctx.createGain();
     const now = Math.max(0, ctx.currentTime || 0);
-    const crossfading = this.fadingMusicTracks.size > 0;
+    const crossfading = crossfadeFromRecording || this.fadingMusicTracks.size > 0;
     setParam(gain.gain, crossfading ? 0 : 1, now);
-    if (crossfading) linearRamp(gain.gain, 1, now + MUSIC_CROSSFADE_SEC);
+    if (crossfading) linearRamp(gain.gain, 1, now + (crossfadeFromRecording ? RECORDED_CROSSFADE_MS / 1000 : MUSIC_CROSSFADE_SEC));
     gain.connect(this.musicGain);
     const track: MusicTrack = { gain, voices: new Set() };
     this.musicTrack = track;
@@ -761,7 +813,7 @@ export class AudioSystem {
     }
   }
 
-  private stopMusicLoop(crossfade = false): void {
+  private stopMusicLoop(crossfade = false, duration = MUSIC_CROSSFADE_SEC): void {
     if (this.musicTimer !== null) {
       clearInterval(this.musicTimer);
       this.musicTimer = null;
@@ -780,7 +832,7 @@ export class AudioSystem {
         param.cancelScheduledValues?.(now);
         setParam(param, value, now);
       }
-      linearRamp(param, 0, now + MUSIC_CROSSFADE_SEC);
+      linearRamp(param, 0, now + duration);
       this.fadingMusicTracks.add(track);
     } else if (track) {
       this.stopMusicTrack(track);

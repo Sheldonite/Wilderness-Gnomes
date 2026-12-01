@@ -5,6 +5,10 @@ desktop app. The desktop app is an Electron shell (`electron/main.cjs`) around `
 
 ## Running locally
 
+To play in a regular browser without a server, run `npm run build:local` and
+double-click the project’s `index.html`. The build also creates a self-contained
+`local-game/index.html` that opens on its own.
+
 ```bash
 npm run dist
 ```

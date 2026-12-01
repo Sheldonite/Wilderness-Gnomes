@@ -8,6 +8,19 @@
   <body>
     <div id="game-root"></div>
     <div id="ui-root"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <script data-local-launcher="./local-game/open.js">
+      if (location.protocol === 'file:' && !window.desktop) {
+        const status = document.createElement('p');
+        status.setAttribute('role', 'status');
+        status.textContent = 'Opening Wilderness Gnomes…';
+        document.getElementById('ui-root').append(status);
+        const launcher = document.createElement('script');
+        launcher.src = document.currentScript.dataset.localLauncher;
+        launcher.onerror = () => {
+          status.textContent = 'Run npm run build:local in the game folder, then reopen index.html.';
+        };
+        document.head.append(launcher);
+      }
+    </script>
   </body>
 </html>

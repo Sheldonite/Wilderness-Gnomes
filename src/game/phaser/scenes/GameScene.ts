@@ -55,6 +55,8 @@ import { MIDNIGHT_SPRITE_KEY } from '../../config/midnightSprite';
 import { FRANKIE_PORTRAIT_KEY } from '../../config/frankieSprite';
 import type { AbilityId, AbilityRank, DamageSourceId, UpgradeDefinition } from '../../core/types';
 
+const BOSS_MUSIC_PREFETCH_MS = 15_000;
+
 export class GameScene extends Phaser.Scene {
   private cosmetic!: CosmeticGlow;
   private gameManager!: GameManager;
@@ -952,7 +954,21 @@ export class GameScene extends Phaser.Scene {
   }
 
   private syncBattleMusic(): void {
-    audioSystem.setMusicMode(this.bossEncounterActive ? 'boss' : 'woods');
+    const bossId = this.gameManager.bossSchedule.activeBoss;
+    const boss = bossId ? this.bossSystem(bossId).boss : undefined;
+    if (boss && !boss.isDead) {
+      audioSystem.setMusicMode('boss', bossId);
+      return;
+    }
+    if (this.bossEncounterActive) {
+      audioSystem.setMusicMode('boss');
+      return;
+    }
+    audioSystem.setMusicMode('woods');
+    if (this.simulateBossSchedule) {
+      const next = this.gameManager.bossSchedule.upcoming(this.gameManager.elapsedMs);
+      if (next && next.remainingMs <= BOSS_MUSIC_PREFETCH_MS) audioSystem.prefetchMusic('boss', next.id);
+    }
   }
 
   /** Apply a boss hit and knockback in world space. */

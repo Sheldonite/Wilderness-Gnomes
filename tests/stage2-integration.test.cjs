@@ -13,7 +13,7 @@ const { MidnightBehavior } = require('../artifacts/ability-tests/game/core/Midni
 const { FrankieFlock } = require('../artifacts/ability-tests/game/core/FrankieFlock.js');
 const { TobiasSwim } = require('../artifacts/ability-tests/game/core/TobiasSwim.js');
 const { SceneryNavigation } = require('../artifacts/ability-tests/game/core/SceneryNavigation.js');
-const { BOSS_WAIT_MS } = require('../artifacts/ability-tests/game/core/BossSchedule.js');
+const { BossSchedule, BOSS_WAIT_MS } = require('../artifacts/ability-tests/game/core/BossSchedule.js');
 const { WOODLAND_SHRINE_REWARD } = require('../artifacts/ability-tests/game/core/RunEvents.js');
 const { MarketProgress, emptyMarketProfile, goldForLevel } = require('../artifacts/ability-tests/game/core/MarketProgress.js');
 
@@ -222,6 +222,73 @@ test('Stage 2 market bonuses scale magnet radius, extra chest drops, and all fou
   const tobBase = new TobiasSwim(new GameManager('spell', undefined, 'ron').playerStats);
   const tobCharmed = new TobiasSwim(new GameManager('spell', profile, 'ron').playerStats);
   assert.equal(tobCharmed.damage, Math.round(tobBase.damage * 1.3));
+});
+
+test('battle music follows each living scheduled boss and returns to the woods on defeat', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../src/game/phaser/scenes/GameScene.ts'), 'utf8');
+  const code = ts.transpileModule(source.replaceAll('import.meta.env.DEV', 'false'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true }
+  }).outputText;
+  const requests = [];
+  const prefetches = [];
+  const dependencies = {
+    phaser: { Scene: class {} },
+    '../../systems/AudioSystem': { audioSystem: {
+      setMusicMode: (...args) => requests.push(args),
+      prefetchMusic: (...args) => prefetches.push(args),
+      play() {}
+    } },
+    '../../entities/EnemyController': { EnemyController: class {} },
+    '../../entities/XPOrb': { XPOrb: class {} },
+    '../../config/squirrelChief': { SQUIRREL_CHIEF: { xp: 1 } },
+    '../../config/ovenBoss': { OVEN: { xp: 1 } },
+    '../../config/stagBoss': { STAG: { xp: 1 } },
+    '../../config/buzzardBoss': { BUZZARD: { xp: 1 } },
+    '../../config/kingBoss': { KING: { xp: 1 } }
+  };
+  const exports = {};
+  vm.runInNewContext(code, { exports, require: id => dependencies[id] ?? {} });
+  const scene = new exports.GameScene();
+  scene.gameManager = new GameManager('spell', undefined, 'wizard', new BossSchedule());
+  scene.simulateBossSchedule = true;
+  scene.player = { position: { x: 1, y: 1 } };
+  scene.events = { emit() {} };
+  scene.abilities = { simulation: { noteKill() {} } };
+  scene.chestSystem = { dropChest() {} };
+  scene.upgradeSystem = { getBossChoices: () => [] };
+  const encounters = { chief: 'squirrelChief', oven: 'oven', stag: 'stag', buzzard: 'buzzard', king: 'king' };
+  for (const system of Object.values(encounters)) {
+    scene[system] = {
+      spawnEncounter(position, enemies) {
+        this.boss = { position, isBoss: true, isDead: false };
+        enemies.push(this.boss);
+      },
+      defeated() {}
+    };
+  }
+
+  scene.syncBattleMusic();
+  assert.deepEqual(requests.at(-1), ['woods']);
+  assert.deepEqual(prefetches, []);
+  for (const id of [...Object.keys(encounters), 'oven']) {
+    scene.gameManager.elapsedMs += BOSS_WAIT_MS - 10_000;
+    scene.syncBattleMusic();
+    assert.deepEqual(prefetches.at(-1), ['boss', id]);
+    assert.deepEqual(requests.at(-1), ['woods']);
+    scene.gameManager.elapsedMs += 10_000;
+    scene.spawnDueBoss();
+    assert.deepEqual(requests.at(-1), ['boss', id]);
+    const { boss } = scene[encounters[id]];
+    boss.isDead = true;
+    scene.syncBattleMusic();
+    assert.deepEqual(requests.at(-1), ['woods'], 'a stale scheduled boss ID does not play its theme');
+    scene.killEnemy(boss);
+    assert.deepEqual(requests.at(-1), ['woods']);
+  }
+
+  scene.enemies.push({ isBoss: true, isDead: false });
+  scene.syncBattleMusic();
+  assert.deepEqual(requests.at(-1), ['boss'], 'an unscheduled encounter uses the generic boss score');
 });
 
 test('Stage 2 CollisionSystem + CombatResolver attribute projectile & boss damage into breakdown', () => {

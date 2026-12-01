@@ -15,8 +15,8 @@ const {
   toggleMuted
 } = prefsModule;
 
-function loadAudioSystemModule() {
-  const sourcePath = path.join(__dirname, '..', 'src', 'game', 'systems', 'AudioSystem.ts');
+function loadAudioModule(name, dependencies = {}) {
+  const sourcePath = path.join(__dirname, '..', 'src', 'game', 'systems', name);
   const source = fs.readFileSync(sourcePath, 'utf8');
   const transpiled = ts.transpileModule(source, {
     compilerOptions: {
@@ -27,16 +27,42 @@ function loadAudioSystemModule() {
     fileName: sourcePath
   });
   const mod = { exports: {} };
-  const localRequire = (specifier) => {
-    if (specifier === '../core/SoundPreferences') return prefsModule;
-    return require(specifier);
-  };
+  const localRequire = specifier => dependencies[specifier] ?? require(specifier);
   const fn = new Function('exports', 'require', 'module', '__filename', '__dirname', transpiled.outputText);
   fn(mod.exports, localRequire, mod, sourcePath, path.dirname(sourcePath));
   return mod.exports;
 }
 
-const { AudioSystem, SOUND_IDS } = loadAudioSystemModule();
+const recordedModule = loadAudioModule('RecordedMusic.ts');
+const { AudioSystem, SOUND_IDS } = loadAudioModule('AudioSystem.ts', {
+  '../core/SoundPreferences': prefsModule,
+  '../config/recordedMusic': { recordedTrack: () => undefined },
+  './RecordedMusic': recordedModule
+});
+
+function musicElements(play = () => Promise.resolve()) {
+  const tracks = new Map();
+  return {
+    tracks,
+    create(url) {
+      const track = {
+        volume: 1, muted: false, loop: false, currentTime: 0, plays: 0, pauses: 0, released: false,
+        play() {
+          this.plays++;
+          return play(this, url);
+        },
+        pause() { this.pauses++; },
+        removeAttribute(name) { if (name === 'src') this.released = true; },
+        load() {}
+      };
+      tracks.set(url, track);
+      return track;
+    }
+  };
+}
+
+const nextTurn = () => new Promise(resolve => setImmediate(resolve));
+const finishRecordedFade = () => new Promise(resolve => setTimeout(resolve, recordedModule.RECORDED_CROSSFADE_MS + 50));
 
 function memoryStorage(initial) {
   const data = new Map(initial ? [[SOUND_STORAGE_KEY, JSON.stringify(initial)]] : []);
@@ -475,6 +501,122 @@ test('Switching modes while the audio context is suspended clears both sides of 
   ctx.state = 'suspended';
   audio.setMusicMode('woods');
   assert.ok(tracks.every(track => track.disconnected));
+});
+
+test('recorded music waits for a gesture, crossfades both ways, and resumes the woodland loop', async t => {
+  const media = musicElements();
+  const audio = new AudioSystem({
+    preferences: new SoundPreferences(null),
+    createContext: () => null,
+    createMusicElement: media.create,
+    resolveMusicTrack: (mode, boss) => mode === 'woods' ? 'woods.mp3' : boss && `${boss}.mp3`
+  });
+  t.after(() => audio.destroy());
+
+  audio.setMusicMode('woods');
+  assert.equal(media.tracks.size, 0);
+  audio.prefetchMusic('boss', 'chief');
+  const chief = media.tracks.get('chief.mp3');
+  assert.ok(chief);
+  assert.equal(chief.plays, 0);
+  audio.prefetchMusic('boss', 'chief');
+  assert.equal(media.tracks.get('chief.mp3'), chief);
+
+  await audio.unlock();
+  await finishRecordedFade();
+  const woods = media.tracks.get('woods.mp3');
+  assert.equal(woods.loop, true);
+  assert.equal(woods.volume, 0.45 * 0.75);
+  woods.currentTime = 31;
+
+  audio.setMusicMode('boss', 'chief');
+  await nextTurn();
+  assert.equal(chief.plays, 1);
+  assert.equal(chief.volume, 0);
+  assert.ok(woods.volume > 0);
+  audio.setMusicMode('boss', 'chief');
+  assert.equal(chief.plays, 1);
+  await finishRecordedFade();
+  assert.equal(chief.volume, 0.45 * 0.75);
+  assert.ok(woods.pauses > 0);
+  assert.equal(woods.released, false);
+
+  audio.setMusicMode('woods');
+  await finishRecordedFade();
+  assert.equal(woods.plays, 2);
+  assert.equal(woods.currentTime, 31);
+  assert.ok(chief.released);
+  audio.setMuted(true);
+  assert.equal(woods.volume, 0);
+  assert.equal(woods.muted, true);
+  audio.prefetchMusic('boss', 'stag');
+  assert.equal(media.tracks.has('stag.mp3'), false);
+  audio.setMuted(false);
+  await finishRecordedFade();
+  assert.equal(woods.plays, 3);
+  audio.setVolumes({ musicVolume: 0.2 });
+  assert.equal(woods.volume, 0.2 * 0.75);
+});
+
+test('recording errors fall back to synthesis and autoplay denials retry on another gesture', async t => {
+  const ctx = createFakeAudioContext();
+  const blocked = { name: 'NotAllowedError' };
+  const media = musicElements((track, url) => {
+    if (url === 'woods.mp3' && track.plays === 1) return Promise.reject(blocked);
+    if (url === 'broken.mp3') return Promise.reject(new Error('Missing asset'));
+    return Promise.resolve();
+  });
+  const audio = new AudioSystem({
+    preferences: new SoundPreferences(null),
+    createContext: () => ctx,
+    createMusicElement: media.create,
+    resolveMusicTrack: (mode, boss) => mode === 'woods' ? 'woods.mp3' : boss === 'oven' ? 'broken.mp3' : undefined
+  });
+  t.after(() => audio.destroy());
+
+  audio.setMusicMode('woods');
+  const startingVoices = ctx.oscillators.length;
+  assert.ok(startingVoices > 0);
+  await audio.unlock();
+  await nextTurn();
+  const woods = media.tracks.get('woods.mp3');
+  assert.equal(woods.plays, 1);
+  audio.setVolumes({ musicVolume: 0.4 });
+  assert.equal(woods.plays, 1);
+  await audio.unlock();
+  await nextTurn();
+  assert.equal(woods.plays, 2);
+
+  audio.setMusicMode('boss', 'oven');
+  await nextTurn();
+  assert.equal(media.tracks.get('broken.mp3').released, true);
+  assert.ok(ctx.oscillators.length > startingVoices);
+  assert.ok(ctx.oscillators.some(voice => voice.type === 'sawtooth'));
+});
+
+test('muting a pending recording cannot reactivate it with a late play promise', async t => {
+  const pending = [];
+  const media = musicElements(() => new Promise(resolve => pending.push(resolve)));
+  const ctx = createFakeAudioContext();
+  const audio = new AudioSystem({
+    preferences: new SoundPreferences(null),
+    createContext: () => ctx,
+    createMusicElement: media.create,
+    resolveMusicTrack: mode => mode === 'woods' ? 'woods.mp3' : undefined
+  });
+  t.after(() => audio.destroy());
+
+  audio.setMusicMode('woods');
+  await audio.unlock();
+  const woods = media.tracks.get('woods.mp3');
+  audio.setMuted(true);
+  pending[0]();
+  await nextTurn();
+  assert.equal(woods.volume, 0);
+  assert.equal(woods.muted, true);
+  assert.equal(woods.pauses, 1);
+  audio.setMuted(false);
+  assert.equal(woods.plays, 2);
 });
 
 test('attachScene wires presentation and audio:play events, unlocks on gesture, and cleans up on shutdown', async () => {
