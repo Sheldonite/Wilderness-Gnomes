@@ -175,7 +175,7 @@ export class EnemyController {
   isDead = false;
   /** Elites are tougher, gilded, worth more crystals, and leave a chest behind. */
   elite = false;
-  /** Only the guaranteed golden hedgehog carries the featured reward. */
+  /** Identifies the golden hedgehog sent as the level-three encounter. */
   featuredChestCarrier = false;
   /** Damage taken is multiplied by this; bosses raise it while stunned or dizzy. */
   vulnerability = 1;

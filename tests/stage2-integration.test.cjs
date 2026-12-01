@@ -445,8 +445,10 @@ test('Stage 2 weapon shots, chests, and rare rocks emit audio:play SFX events', 
   // ChestSystem emits 'chest' on pickup
   emittedEvents.length = 0;
   const chestSystem = new ChestSystem(scene, nav);
+  const chestRolls = [.99, .05, .5];
+  chestSystem.drops = new ChestDrops(nav, () => chestRolls.shift());
   const gmChest = new GameManager('spell', undefined, 'wizard');
-  chestSystem.dropChest({ x: 500, y: 500 }, 'featured-hedgehog');
+  chestSystem.dropChest({ x: 500, y: 500 }, 'elite');
   assert.equal(chestSystem.update(16, { x: 500, y: 500 }, gmChest), true);
   assert.ok(emittedEvents.some(e => e.event === 'audio:play' && e.args[0] === 'chest'));
   assert.equal(gmChest.upgradeSource, 'chest');

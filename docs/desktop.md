@@ -60,12 +60,16 @@ Progress (Market Day gold, rocks, unlocks, equipped gear) lives in the browser s
 the app's profile folder, `%APPDATA%\wilderness-gnomes`, which the installer never touches
 during an update or uninstall (`deleteAppDataOnUninstall: false`).
 
-As a second copy, `src/desktop/saves.ts` mirrors every `wilderness-gnomes*` storage key to
+As a second copy, `src/desktop/saves.ts` mirrors every `wilderness-gnomes-*` storage key to
 `%APPDATA%\wilderness-gnomes\saves\progress.json` a few seconds after any change and on
 exit, keeping the previous version in `progress.previous.json`. On launch, the desktop app
 restores missing keys from the latest readable snapshot. If the browser wallet is malformed,
 the game first tries to recover a valid wallet from the desktop copies. If a backup write
 temporarily fails, the app retries it. Copying the `saves` folder to a fresh profile moves progress with it.
+
+The first launch after the save reset clears older game progress, preferences, and sprite debugging
+settings. The game records a reset version in browser storage and the desktop copies. Subsequent
+launches preserve progress earned after the reset.
 
 Both mechanisms are keyed to `appId` in `electron-builder.yml`; changing it would start a new
 profile folder, so leave it alone.

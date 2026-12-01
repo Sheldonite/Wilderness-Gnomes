@@ -1,16 +1,14 @@
 import { backupCorruptMarketProfile, MARKET_STORAGE_KEY, parseMarketProfile } from '../game/core/MarketProfile';
 import type {} from './desktop.d';
 
-/**
- * Desktop save persistence. localStorage already lives in the app's user-data folder, which
- * the installer leaves alone during updates, but a plain JSON copy beside it guards against a
- * cleared web store and makes progress easy to back up or move between machines.
- * This module runs before any game module reads localStorage, so restored values are visible
- * to the very first read.
- */
-const SAVE_PREFIX = 'wilderness-gnomes';
+// This module initializes browser storage before the game reads its profile or preferences.
+const SAVE_PREFIX = 'wilderness-gnomes-';
+const SAVE_RESET_KEY = `${SAVE_PREFIX}save-reset-version`;
+const SAVE_RESET_VERSION = '1';
+const resetCheckpoint = { [SAVE_RESET_KEY]: `${SAVE_RESET_VERSION}:pending` };
 const desktop = typeof window !== 'undefined' ? window.desktop : undefined;
 let preservePrevious = false;
+let desktopNeedsReset = false;
 
 function validWallet(value: string | null | undefined): value is string {
   return typeof value === 'string' && parseMarketProfile(value) !== null;
@@ -28,17 +26,29 @@ function snapshot(): Record<string, string> {
   return entries;
 }
 
-export function restoreDesktopSaves(): void {
-  if (!desktop) return;
+function initializeGameSaves(): void {
   try {
+    if (localStorage.getItem(SAVE_RESET_KEY) !== SAVE_RESET_VERSION) {
+      for (let index = localStorage.length - 1; index >= 0; index--) {
+        const key = localStorage.key(index);
+        if (key?.startsWith(SAVE_PREFIX)) localStorage.removeItem(key);
+      }
+      localStorage.setItem(SAVE_RESET_KEY, SAVE_RESET_VERSION);
+    }
+
+    if (!desktop) return;
     const entries = { ...desktop.loadSaves() };
+    desktopNeedsReset = entries[SAVE_RESET_KEY] !== SAVE_RESET_VERSION;
+    if (desktopNeedsReset) return;
+
     const wallet = entries[MARKET_STORAGE_KEY];
     // An absent key in a readable snapshot is a deletion. The previous wallet is only
     // a fallback for an existing value the game cannot read.
     if (typeof wallet === 'string' && !validWallet(wallet)) {
-      const previous = desktop.loadPreviousSaves?.()[MARKET_STORAGE_KEY];
-      if (validWallet(previous)) {
-        entries[MARKET_STORAGE_KEY] = previous;
+      const previous = desktop.loadPreviousSaves?.();
+      const previousWallet = previous?.[MARKET_STORAGE_KEY];
+      if (previous?.[SAVE_RESET_KEY] === SAVE_RESET_VERSION && validWallet(previousWallet)) {
+        entries[MARKET_STORAGE_KEY] = previousWallet;
         preservePrevious = true;
       }
     }
@@ -65,41 +75,51 @@ export function mirrorDesktopSaves(): void {
     acknowledged = id;
     last = serialized;
     preservePrevious = false;
+    desktopNeedsReset = false;
   };
   const changedSnapshot = (force = false) => {
     const entries = snapshot();
     const serialized = JSON.stringify(entries);
     const wallet = entries[MARKET_STORAGE_KEY];
-    if ((!force && serialized === last) || (wallet !== undefined && !validWallet(wallet))) return;
+    if (entries[SAVE_RESET_KEY] !== SAVE_RESET_VERSION || (!force && serialized === last)
+      || (wallet !== undefined && !validWallet(wallet))) return;
     return { entries, serialized };
+  };
+
+  const flushSync = () => {
+    try {
+      const store = desktop.storeSavesSync;
+      if (!store) return;
+      const next = changedSnapshot(inFlight);
+      if (!next) return;
+      // Two distinct snapshots rotate both desktop files out of the old generation.
+      // This uses the same save bridge in earlier installed versions of the app.
+      if (desktopNeedsReset && !store(resetCheckpoint)) return;
+      const id = ++request;
+      if (store(next.entries, preservePrevious)) markSaved(id, next.serialized);
+    } catch { /* storage unavailable */ }
   };
   const flush = async () => {
     if (inFlight) return;
+    if (desktopNeedsReset && desktop.storeSavesSync) {
+      flushSync();
+      return;
+    }
     inFlight = true;
     try {
       const next = changedSnapshot();
       if (!next) return;
+      if (desktopNeedsReset && !await desktop.storeSaves(resetCheckpoint)) return;
       const id = ++request;
       if (await desktop.storeSaves(next.entries, preservePrevious)) markSaved(id, next.serialized);
     } catch { /* storage unavailable */ }
     finally { inFlight = false; }
   };
-  const flushOnExit = () => {
-    if (!desktop.storeSavesSync) {
-      void flush();
-      return;
-    }
-    try {
-      const next = changedSnapshot(inFlight);
-      if (!next) return;
-      const id = ++request;
-      if (desktop.storeSavesSync(next.entries, preservePrevious)) markSaved(id, next.serialized);
-    } catch { /* storage unavailable */ }
-  };
   setInterval(flush, 3000);
+  const flushOnExit = desktop.storeSavesSync ? flushSync : () => { void flush(); };
   window.addEventListener('pagehide', flushOnExit);
   window.addEventListener('beforeunload', flushOnExit);
   void flush();
 }
 
-restoreDesktopSaves();
+initializeGameSaves();

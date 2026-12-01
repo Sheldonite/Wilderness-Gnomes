@@ -13,6 +13,26 @@ const savesSource = ts.transpileModule(fs.readFileSync(path.join(__dirname, '../
   compilerOptions: { module: ts.ModuleKind.CommonJS }
 }).outputText;
 const walletKey = market.MARKET_STORAGE_KEY;
+const resetKey = 'wilderness-gnomes-save-reset-version';
+const resetVersion = '1';
+
+function rendererFixture(data, desktop) {
+  const timers = [];
+  const listeners = new Map();
+  const exports = {};
+  const localStorage = {
+    get length() { return data.size; },
+    key: index => [...data.keys()][index],
+    getItem: key => data.get(key) ?? null,
+    setItem: (key, value) => data.set(key, value),
+    removeItem: key => data.delete(key)
+  };
+  const window = { desktop, addEventListener: (name, fn) => listeners.set(name, fn) };
+  vm.runInNewContext(savesSource, {
+    exports, localStorage, window, require: () => market, setInterval: fn => timers.push(fn)
+  });
+  return { ...exports, timers, listeners };
+}
 
 async function electronFixture(t, fetch) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wilderness-gnomes-tests-'));
@@ -61,6 +81,68 @@ function saveDocument(keys) {
   return JSON.stringify({ entries: keys });
 }
 
+test('browser and offline launches reset only game storage once', () => {
+  const soundKey = 'wilderness-gnomes-sound-v1';
+  const entries = new Map([
+    [walletKey, 'legacy wallet'],
+    [market.MARKET_CORRUPT_BACKUP_KEY, 'legacy backup'],
+    [`${market.MARKET_CORRUPT_BACKUP_KEY}-older`, 'legacy backup'],
+    [soundKey, 'legacy sound'],
+    ['wilderness-gnomes-player-sprite-adjustments', 'legacy sprite offsets'],
+    ['wilderness-gnomes-player-sprite-adjustments-v2', 'current sprite offsets'],
+    ['wilderness-gnomes-sprite-debug-squirrel-enemy', 'debug offsets'],
+    ['other-app-wallet', 'other app data'],
+    ['wilderness-gnomestyle', 'other app data']
+  ]);
+  rendererFixture(entries);
+  assert.deepEqual([...entries], [
+    ['other-app-wallet', 'other app data'],
+    ['wilderness-gnomestyle', 'other app data'],
+    [resetKey, resetVersion]
+  ]);
+  entries.set(walletKey, JSON.stringify({ ...market.emptyMarketProfile(), gold: 5 }));
+  entries.set(soundKey, JSON.stringify({ muted: true }));
+  rendererFixture(entries);
+  assert.equal(JSON.parse(entries.get(walletKey)).gold, 5);
+  assert.equal(JSON.parse(entries.get(soundKey)).muted, true);
+});
+
+for (const useSyncBridge of [true, false]) {
+  test(`desktop resets both save copies using the ${useSyncBridge ? 'synchronous' : 'older asynchronous'} bridge`, async t => {
+    const { profile, invoke, sendSync } = await electronFixture(t);
+    const saves = path.join(profile, 'saves');
+    const primary = path.join(saves, 'progress.json');
+    const previous = path.join(saves, 'progress.previous.json');
+    const oldWallet = JSON.stringify({ ...market.emptyMarketProfile(), gold: 84 });
+    const newWallet = JSON.stringify({ ...market.emptyMarketProfile(), gold: 5 });
+    const soundKey = 'wilderness-gnomes-sound-v1';
+    fs.mkdirSync(saves);
+    fs.writeFileSync(primary, saveDocument({ [walletKey]: oldWallet, [soundKey]: 'old preferences' }));
+    fs.writeFileSync(previous, saveDocument({ [walletKey]: oldWallet }));
+
+    const bridge = {
+      loadSaves: () => sendSync('saves:load'),
+      storeSaves: (...args) => invoke('saves:store', ...args)
+    };
+    if (useSyncBridge) bridge.storeSavesSync = (...args) => sendSync('saves:store-sync', ...args);
+    const data = new Map([[walletKey, oldWallet], [soundKey, 'old preferences'], ['other-app', 'keep']]);
+    const renderer = rendererFixture(data, bridge);
+    assert.deepEqual([...data], [['other-app', 'keep'], [resetKey, resetVersion]]);
+    renderer.mirrorDesktopSaves();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(JSON.parse(fs.readFileSync(primary)).entries, { [resetKey]: resetVersion });
+    assert.deepEqual(JSON.parse(fs.readFileSync(previous)).entries, { [resetKey]: `${resetVersion}:pending` });
+
+    data.set(walletKey, newWallet);
+    await renderer.timers[0]();
+    assert.equal(JSON.parse(fs.readFileSync(primary)).entries[walletKey], newWallet);
+    const nextOrigin = new Map([[walletKey, oldWallet], [soundKey, 'old preferences']]);
+    rendererFixture(nextOrigin, bridge);
+    assert.equal(nextOrigin.get(walletKey), newWallet);
+    assert.equal(nextOrigin.has(soundKey), false);
+  });
+}
+
 test('desktop recovers a malformed wallet, retries the mirror, and persists deletion', async t => {
   const { profile, invoke, sendSync } = await electronFixture(t);
   const saves = path.join(profile, 'saves');
@@ -70,49 +152,33 @@ test('desktop recovers a malformed wallet, retries the mirror, and persists dele
   const good = JSON.stringify({ ...market.emptyMarketProfile(), gold: 84 });
   fs.mkdirSync(saves);
   fs.writeFileSync(primary, '{"entries":null}');
-  fs.writeFileSync(previous, saveDocument({ [walletKey]: good }));
+  fs.writeFileSync(previous, saveDocument({ [resetKey]: resetVersion, [walletKey]: good }));
   assert.equal(sendSync('saves:load')[walletKey], good);
-  fs.writeFileSync(primary, saveDocument({ [walletKey]: malformed }));
+  fs.writeFileSync(primary, saveDocument({ [resetKey]: resetVersion, [walletKey]: malformed }));
 
-  const data = new Map([[walletKey, malformed]]);
-  const localStorage = {
-    get length() { return data.size; },
-    key: index => [...data.keys()][index],
-    getItem: key => data.get(key) ?? null,
-    setItem: (key, value) => data.set(key, value)
-  };
-  const timers = [];
-  const listeners = new Map();
-  const exports = {};
+  const data = new Map([[resetKey, resetVersion], [walletKey, malformed]]);
   let writes = 0;
-  const window = {
-    desktop: {
-      loadSaves: () => sendSync('saves:load'),
-      loadPreviousSaves: () => sendSync('saves:load-previous'),
-      storeSaves: async (...args) => ++writes === 1 ? false : invoke('saves:store', ...args),
-      storeSavesSync: (...args) => sendSync('saves:store-sync', ...args)
-    },
-    addEventListener: (name, fn) => listeners.set(name, fn)
+  const bridge = {
+    loadSaves: () => sendSync('saves:load'),
+    loadPreviousSaves: () => sendSync('saves:load-previous'),
+    storeSaves: async (...args) => ++writes === 1 ? false : invoke('saves:store', ...args),
+    storeSavesSync: (...args) => sendSync('saves:store-sync', ...args)
   };
-  const runSavesModule = () => vm.runInNewContext(savesSource, {
-    exports, localStorage, window,
-    require: () => market,
-    setInterval: fn => timers.push(fn)
-  });
-  runSavesModule();
+  const renderer = rendererFixture(data, bridge);
   assert.equal(data.get(walletKey), good);
   assert.equal(data.get(market.MARKET_CORRUPT_BACKUP_KEY), malformed);
-  exports.mirrorDesktopSaves();
+  renderer.mirrorDesktopSaves();
   await new Promise(resolve => setImmediate(resolve));
-  await timers[0]();
+  await renderer.timers[0]();
   assert.equal(writes, 2);
   assert.equal(JSON.parse(fs.readFileSync(primary)).entries[walletKey], good);
   assert.equal(JSON.parse(fs.readFileSync(previous)).entries[walletKey], good);
 
-  data.clear();
-  listeners.get('beforeunload')();
-  assert.deepEqual(Object.keys(sendSync('saves:load')), []);
-  runSavesModule();
+  data.delete(walletKey);
+  data.delete(market.MARKET_CORRUPT_BACKUP_KEY);
+  renderer.listeners.get('beforeunload')();
+  assert.deepEqual(Object.keys(sendSync('saves:load')), [resetKey]);
+  rendererFixture(data, bridge);
   assert.equal(data.has(walletKey), false);
 });
 

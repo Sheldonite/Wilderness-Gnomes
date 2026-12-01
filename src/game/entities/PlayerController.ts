@@ -5,7 +5,7 @@ import type { PlayerCharacterDefinition } from '../config/playerCharacters';
 import { LOOK, reducedMotion } from '../config/presentation';
 import { WEAPONS } from '../config/weapons';
 import type { PlayerStats, Vector2Like } from '../core/types';
-import { lerpAngle, normalize } from '../utils/math';
+import { clamp, lerpAngle, normalize } from '../utils/math';
 import { PlayerAura } from './PlayerAura';
 
 export const WOODLAND_DASH = {
@@ -14,6 +14,20 @@ export const WOODLAND_DASH = {
   cooldownMs: 2400,
   trailIntervalMs: 36
 } as const;
+
+const DEATH_STAGGER_MS = 110;
+const DEATH_IMPACT_MS = 470;
+const DEATH_DURATION_MS = 780;
+const DEATH_REDUCED_MOTION_MS = 240;
+
+interface DeathPose {
+  image: Phaser.GameObjects.Image;
+  rotation: number;
+  side: number;
+  reducedMotion: boolean;
+  elapsedMs: number;
+  arm?: Vector2Like & { rotation: number };
+}
 
 export interface MovementKeys {
   w: { isDown: boolean };
@@ -52,6 +66,7 @@ export class PlayerController {
   private dashTrailMs = 0;
   private hitBlinkRemainingMs = 0;
   private hitBlinkElapsedMs = 0;
+  private death?: DeathPose;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -205,6 +220,63 @@ export class PlayerController {
     this.updateArm(deltaMs);
   }
 
+  /** Animate the player's final frame while the game world is stopped. */
+  updateDeath(deltaMs: number): boolean {
+    const death = this.death ??= this.beginDeath();
+    const duration = death.reducedMotion ? DEATH_REDUCED_MOTION_MS : DEATH_DURATION_MS;
+    const previousMs = death.elapsedMs;
+    death.elapsedMs = Math.min(duration, previousMs + deltaMs);
+    const { image, side, elapsedMs } = death;
+
+    if (death.reducedMotion) {
+      const fade = elapsedMs / duration;
+      image.setAlpha(1 - 0.35 * fade);
+      this.arm?.setAlpha(1 - fade);
+      return elapsedMs >= duration;
+    }
+
+    const recoil = Math.sin(Math.PI * Math.min(1, elapsedMs / DEATH_STAGGER_MS));
+    const fall = clamp((elapsedMs - DEATH_STAGGER_MS) / (DEATH_IMPACT_MS - DEATH_STAGGER_MS), 0, 1) ** 2;
+    const settle = Math.sin(Math.PI * clamp((elapsedMs - DEATH_IMPACT_MS) / 160, 0, 1));
+    const height = image.displayHeight;
+    image.setPosition(
+      this.sprite.x + side * height * (0.21 * fall + 0.035 * recoil),
+      this.sprite.y + height * (0.34 * fall - 0.035 * settle + 0.03 * recoil)
+    );
+    image.setRotation(death.rotation * (1 - fall) + side * (1.48 * fall + 0.19 * recoil - 0.07 * settle));
+    image.setAlpha(1 - 0.18 * clamp((elapsedMs - DEATH_IMPACT_MS) / 180, 0, 1));
+
+    if (this.arm && death.arm) {
+      this.arm.setPosition(death.arm.x + side * 22 * fall, death.arm.y + 16 * fall)
+        .setRotation(death.arm.rotation + side * 1.1 * fall)
+        .setAlpha(1 - clamp((elapsedMs - DEATH_IMPACT_MS) / 170, 0, 1));
+    }
+    if (previousMs < DEATH_IMPACT_MS && elapsedMs >= DEATH_IMPACT_MS) {
+      this.scene.events.emit('presentation:player-fall', { x: image.x, y: this.sprite.y + height * 0.4 });
+    }
+    return elapsedMs >= duration;
+  }
+
+  private beginDeath(): DeathPose {
+    const { sprite, arm } = this;
+    // Keep the live sprite's position for its ground shadow. Only the visible pose falls.
+    const image = this.scene.add.image(sprite.x, sprite.y, sprite.texture.key, sprite.frame.name)
+      .setOrigin(sprite.originX, sprite.originY).setScale(sprite.scaleX, sprite.scaleY)
+      .setFlipX(sprite.flipX).setRotation(sprite.rotation).setDepth(sprite.depth);
+    sprite.anims.stop();
+    sprite.setVisible(false);
+    this.aura?.destroy();
+    this.aura = undefined;
+    return {
+      image,
+      rotation: sprite.rotation,
+      side: this.facingDirection.x > 0 ? -1 : 1,
+      reducedMotion: reducedMotion(),
+      elapsedMs: 0,
+      arm: arm && { x: arm.x, y: arm.y, rotation: arm.rotation }
+    };
+  }
+
   /**
    * A small lean into horizontal movement while walking and a gentle breath
    * while idle. Purely visual: it uses rotation and scale, never the sprite's
@@ -244,6 +316,7 @@ export class PlayerController {
 
   destroy(): void {
     this.aura?.destroy();
+    this.death?.image.destroy();
     this.arm?.destroy();
     this.sprite.destroy();
   }

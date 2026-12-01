@@ -15,11 +15,15 @@ export interface ChestDrop {
   treasure?: TreasureId;
 }
 
-const RARE_TREASURES = TREASURES.filter(treasure => treasure.rarity === 'rare');
-const EPIC_TREASURES = TREASURES.filter(treasure => treasure.rarity === 'epic');
-const EARLY_EPIC_CHANCE = .25;
-const REPEAT_TREASURE_CHANCE = .30;
-const REPEAT_EPIC_SHARE = .25;
+// Cumulative odds per ordinary chest: 12% Rare, 4% Epic, and 1% Legendary.
+const TREASURE_DROPS = [
+  { rarity: 'rare', upperBound: .12 },
+  { rarity: 'epic', upperBound: .16 },
+  { rarity: 'legendary', upperBound: .17 }
+].map(({ rarity, upperBound }) => ({
+  upperBound,
+  pool: TREASURES.filter(treasure => treasure.rarity === rarity)
+}));
 
 /** Chest rolls start at level 1, with a guaranteed featured carrier at level 3. */
 export class ChestDrops {
@@ -29,9 +33,6 @@ export class ChestDrops {
   private lastLevel = 0;
   private nextId = 0;
   private featuredPending = false;
-  private featuredOpened = false;
-  private elitesOpenedAfterFeatured = 0;
-  private foundEpic = false;
   private lastTreasure?: TreasureId;
 
   constructor(private readonly navigation: Pick<SceneryNavigation, 'blocked' | 'clear'>,
@@ -84,30 +85,18 @@ export class ChestDrops {
       this.navigation.clear(player, chest.position, BALANCE.player.radius));
     if (index < 0 || !game.openChestUpgrade(this.chests[index].kind)) return;
     const [chest] = this.chests.splice(index, 1);
-    if (chest.carrier && !chest.treasure) {
-      const treasure = this.rollTreasure(chest.carrier, equipped);
+    if (chest.kind === 'chest' && !chest.treasure) {
+      const treasure = this.rollTreasure(equipped);
       if (treasure) chest.treasure = treasure;
     }
     return chest;
   }
 
-  private rollTreasure(carrier: ChestCarrier, equipped?: TreasureId | null): TreasureId | undefined {
-    let pool = RARE_TREASURES;
-    if (carrier === 'featured-hedgehog') {
-      this.featuredOpened = true;
-    } else {
-      if (!this.featuredOpened) return;
-      this.elitesOpenedAfterFeatured++;
-      if (!this.foundEpic) {
-        if (this.elitesOpenedAfterFeatured < 2 && this.random() >= EARLY_EPIC_CHANCE) return;
-        pool = EPIC_TREASURES;
-        this.foundEpic = true;
-      } else {
-        const roll = this.random();
-        if (roll >= REPEAT_TREASURE_CHANCE) return;
-        if (roll < REPEAT_TREASURE_CHANCE * REPEAT_EPIC_SHARE) pool = EPIC_TREASURES;
-      }
-    }
+  private rollTreasure(equipped?: TreasureId | null): TreasureId | undefined {
+    const roll = this.random();
+    const drop = TREASURE_DROPS.find(entry => roll < entry.upperBound);
+    if (!drop) return undefined;
+    const { pool } = drop;
     const replacements = pool.filter(treasure => treasure.id !== equipped);
     const fresh = replacements.filter(treasure => treasure.id !== this.lastTreasure);
     const candidates = fresh.length ? fresh : replacements.length ? replacements : pool;

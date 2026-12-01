@@ -48,44 +48,59 @@ test('the featured level-3 carrier survives a failed spawn and dispatches before
   assert.deepEqual(attempted, ['featured-hedgehog', 'featured-hedgehog', 'elite', 'elite', 'elite']);
 });
 
-test('the featured chest gives a Rare, and its second collected elite chest guarantees an Epic', () => {
-  const drops = new ChestDrops(ground, () => .9);
+test('normal chests independently roll every treasure rarity, including the very first chest', () => {
+  const rolls = [.1199, 0, .12, 0, .1599, 0, .16, .99, .1699, 0, .17, .99];
+  const drops = new ChestDrops(ground, () => rolls.shift());
   const game = new GameManager();
-  const collect = chest => {
+  const cases = [
+    [undefined, 'rare'],
+    ['elite', 'epic'],
+    [undefined, 'epic'],
+    ['elite', 'legendary'],
+    [undefined, 'legendary'],
+    ['featured-hedgehog', undefined],
+    ['elite', undefined]
+  ];
+  for (const [carrier, rarity] of cases) {
+    const chest = drops.addChest(origin, carrier);
     assert.equal(drops.collectNearby(chest.position, game), chest);
-    assert.equal(game.upgradeSource, chest.kind);
+    assert.equal(chest.treasure ? getTreasure(chest.treasure).rarity : undefined, rarity);
+    assert.equal(game.upgradeSource, 'chest');
     game.resumeAfterUpgrade();
-    return chest.treasure;
-  };
-
-  const ordinary = drops.addChest({ x: origin.x + 80, y: origin.y }, 'elite');
-  assert.equal(collect(drops.addChest(origin, 'elite')), undefined);
-  assert.equal(getTreasure(collect(drops.addChest(origin, 'featured-hedgehog'))).rarity, 'rare');
-  assert.equal(collect(ordinary), undefined, 'the counter follows collection order rather than spawn order');
-  assert.equal(collect(drops.addBoss(origin, 'autumn-hourglass')), 'autumn-hourglass');
-  assert.equal(getTreasure(collect(drops.addChest(origin, 'elite'))).rarity, 'epic');
-  assert.equal(collect(drops.addChest(origin, 'elite')), undefined);
-  assert.equal(collect(drops.addChest(origin, undefined, 'borrowed-herd-banner')), 'borrowed-herd-banner');
+  }
+  assert.deepEqual(rolls, []);
 });
 
-test('an early Epic counts toward the guarantee and later offers avoid the equipped treasure', () => {
-  const rolls = [0, 0, 0, 0, 0];
-  const drops = new ChestDrops(ground, () => rolls.shift() ?? .9);
+test('boss relic chests and explicit treasure rewards skip the random treasure roll', () => {
+  const drops = new ChestDrops(ground, () => assert.fail('these chests should not draw a treasure roll'));
   const game = new GameManager();
-  drops.addChest(origin, 'featured-hedgehog');
-  assert.equal(getTreasure(drops.collectNearby(origin, game).treasure).rarity, 'rare');
-  game.resumeAfterUpgrade();
+  const cases = [
+    [drops.addBoss(origin), undefined],
+    [drops.addBoss(origin, 'autumn-hourglass'), 'autumn-hourglass'],
+    [drops.addChest(origin, undefined, 'borrowed-herd-banner'), 'borrowed-herd-banner']
+  ];
+  for (const [chest, treasure] of cases) {
+    assert.equal(drops.collectNearby(origin, game), chest);
+    assert.equal(chest.treasure, treasure);
+    assert.equal(game.upgradeSource, chest.kind);
+    game.resumeAfterUpgrade();
+  }
+});
+
+test('treasure selection avoids the equipped item and immediately previous offer when possible', () => {
+  const drops = new ChestDrops(ground, () => 0);
+  const game = new GameManager();
   drops.addChest(origin, 'elite');
   const equipped = drops.collectNearby(origin, game).treasure;
-  assert.equal(getTreasure(equipped).rarity, 'epic');
+  assert.equal(getTreasure(equipped).rarity, 'rare');
   game.resumeAfterUpgrade();
   drops.addChest(origin, 'elite');
   const replacement = drops.collectNearby(origin, game, equipped).treasure;
   assert.notEqual(replacement, equipped);
-  assert.equal(getTreasure(replacement).rarity, 'epic');
+  assert.equal(getTreasure(replacement).rarity, 'rare');
   game.resumeAfterUpgrade();
   drops.addChest(origin, 'elite');
-  assert.equal(drops.collectNearby(origin, game).treasure, undefined);
+  assert.equal(drops.collectNearby(origin, game).treasure, equipped);
 });
 
 test('placement stays nearby on reachable ground, inside arena edges, without overlapping chests', () => {
@@ -117,13 +132,14 @@ test('failed placement preserves the reward and can retry when ground is availab
 test('open-woods chest placement skips water and keeps signed coordinates', () => {
   const player = { x: -900, y: 4300 };
   const nav = new SceneryNavigation(false, false, true, position => position.x <= player.x);
-  const values = [0, 0, .5, 0];
+  const values = [0, 0, .5, 0, .07, .99];
   const drops = new ChestDrops({ blocked: (position, radius) => !nav.isDry(position, radius),
     clear: (from, to, radius) => nav.clear(from, to, radius) }, () => values.shift());
   drops.pending = 1;
   const chest = drops.spawnNear(player);
   assert.ok(chest.position.x < player.x && chest.position.y > 3200);
   assert.equal(drops.collectNearby(chest.position, new GameManager()), chest);
+  assert.equal(getTreasure(chest.treasure).rarity, 'rare');
 });
 
 test('one chest gives one real upgrade, freezes the run, and leaves level and XP unchanged', () => {

@@ -26,6 +26,7 @@ export class PresentationSystem {
     this.burst(sprite, LOOK.color.cream, 4);
   };
   private readonly playerHit = () => this.pulseHurtVignette();
+  private readonly playerFall = (point: Vector2Like) => this.burst(point, LOOK.color.cream, 8);
   private readonly dash = (point: Vector2Like) => {
     this.burst(point, LOOK.ability.ward, 5);
     this.burst(point, LOOK.color.cream, 4);
@@ -58,6 +59,7 @@ export class PresentationSystem {
     scene.events.on('presentation:actor', this.register);
     scene.events.on('presentation:hit', this.hit);
     scene.events.on('presentation:player-hit', this.playerHit);
+    scene.events.on('presentation:player-fall', this.playerFall);
     scene.events.on('presentation:dash', this.dash);
     scene.events.on('presentation:defeat', this.defeat);
     scene.events.on('presentation:collect', this.collect);
@@ -125,7 +127,7 @@ export class PresentationSystem {
   }
 
   destroy(): void {
-    for (const [event, handler] of [['actor', this.register], ['hit', this.hit], ['player-hit', this.playerHit], ['dash', this.dash], ['defeat', this.defeat], ['collect', this.collect], ['trail', this.trail], ['level', this.level]] as const) this.scene.events.off(`presentation:${event}`, handler);
+    for (const [event, handler] of [['actor', this.register], ['hit', this.hit], ['player-hit', this.playerHit], ['player-fall', this.playerFall], ['dash', this.dash], ['defeat', this.defeat], ['collect', this.collect], ['trail', this.trail], ['level', this.level]] as const) this.scene.events.off(`presentation:${event}`, handler);
     this.scene.scale.off?.('resize', this.redrawHurtVignette);
     this.particles.forEach(p => p.image.destroy()); this.pollen.forEach(p => p.destroy());
     this.hurtVignette.destroy();

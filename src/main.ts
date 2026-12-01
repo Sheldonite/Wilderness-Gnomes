@@ -1,4 +1,4 @@
-// Desktop builds restore file-backed saves before any module touches localStorage.
+// Initialize game storage before the game loads its profile and preferences.
 import { mirrorDesktopSaves } from './desktop/saves';
 import Phaser from 'phaser';
 import { GAME_CONFIG } from './game/config/gameConfig';

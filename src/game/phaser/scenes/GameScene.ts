@@ -38,7 +38,7 @@ import { BossSchedule, type BossId } from '../../core/BossSchedule';
 import { BOSS_ABILITY_IDS } from '../../config/bossAbilities';
 import { TOBIAS_SPRITE_KEY } from '../../config/tobiasSprite';
 import { COMPANION_NAMES, describeCompanionRank, MAX_COMPANION_RANK } from '../../config/companions';
-import { MarketProgress, marketProgress, emptyMarketProfile } from '../../core/MarketProgress';
+import { MarketProgress, marketProgress, emptyMarketProfile, type RunSettlementResult } from '../../core/MarketProgress';
 import type { Vector2Like } from '../../core/types';
 import { CollisionSystem } from '../../systems/CollisionSystem';
 import { EnemySpawner } from '../../systems/EnemySpawner';
@@ -116,6 +116,7 @@ export class GameScene extends Phaser.Scene {
   private levelUpDisplayed = false;
   private pausedDisplayed = false;
   private gameOverDisplayed = false;
+  private finishedRunSettlement?: RunSettlementResult | null;
   private readonly handleEscape = () => this.handleEscapePressed();
   private readonly handleTreasureDash = (position: Vector2Like, direction: Vector2Like) => {
     this.treasures.dash(this.gameManager.elapsedMs, position, direction);
@@ -164,6 +165,7 @@ export class GameScene extends Phaser.Scene {
     this.levelUpDisplayed = false;
     this.pausedDisplayed = false;
     this.gameOverDisplayed = false;
+    this.finishedRunSettlement = undefined;
     this.visualsPaused = false;
     this.victoryInMs = 0;
     this.reviewChoices = undefined;
@@ -781,9 +783,8 @@ export class GameScene extends Phaser.Scene {
     }
 
     if (this.gameManager.state === 'GameOver') {
-      this.presentation.fadeHurtVignette(deltaMs);
       this.aimReticle.setVisible(false);
-      this.showGameOverOnce();
+      this.updateGameOver(deltaMs);
       return;
     }
 
@@ -950,6 +951,7 @@ export class GameScene extends Phaser.Scene {
       this.acorns
     );
     if (this.gameManager.playerStats.health < healthBeforeCollision) this.notifyPlayerHit();
+    if (this.gameManager.playerStats.health <= 0) return;
     const collectedCrystals = this.xpOrbs.filter(orb => orb.isCollected).length;
     this.abilities.simulation.noteCollected(collectedCrystals);
     this.treasures.run.noteCrystals(collectedCrystals);
@@ -1263,16 +1265,24 @@ export class GameScene extends Phaser.Scene {
     this.togglePause();
   }
 
-  private showGameOverOnce(): void {
+  private updateGameOver(deltaMs: number): void {
     if (this.gameOverDisplayed) {
+      this.presentation.fadeHurtVignette(deltaMs);
       return;
     }
 
+    if (this.finishedRunSettlement === undefined) {
+      audioSystem.setMusicMode('woods');
+      this.finishedRunSettlement = this.practiceRun ? null
+        : marketProgress.settleRun(this.gameManager.runId, this.gameManager.level, this.gameManager.bonusGold);
+    }
+    if (this.gameManager.playerStats.health <= 0) {
+      const fallen = this.player.updateDeath(deltaMs);
+      this.presentation.update(deltaMs);
+      if (!fallen) return;
+    }
     this.gameOverDisplayed = true;
-    audioSystem.setMusicMode('woods');
-    const settlement = this.practiceRun
-      ? undefined
-      : marketProgress.settleRun(this.gameManager.runId, this.gameManager.level, this.gameManager.bonusGold);
+    const settlement = this.finishedRunSettlement;
     this.uiManager.showGameOver(
       () => {
         audioSystem.play('ui-click');
