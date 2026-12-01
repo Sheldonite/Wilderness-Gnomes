@@ -21,7 +21,7 @@ export type BossAbilityId = 'crownfire' | 'stormcall' | 'phoenix-heart';
 export type UpgradeSource = 'level' | 'chest' | 'boss';
 export type AbilityRanks = Record<AbilityId, AbilityRank>;
 export type WeaponId = 'spell' | 'crossbow' | 'boomerang' | 'lantern';
-export type DamageSourceId = 'weapon' | 'companion' | AbilityId | BossAbilityId;
+export type DamageSourceId = 'weapon' | 'companion' | 'traveling-marionette' | 'borrowed-herd-banner' | AbilityId | BossAbilityId;
 
 export interface DamageBreakdownEntry {
   id: DamageSourceId;

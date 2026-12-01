@@ -6,6 +6,7 @@ const vm = require('node:vm');
 const ts = require('typescript');
 
 const { SQUIRREL_CHIEF } = require('../artifacts/ability-tests/game/config/squirrelChief.js');
+const { enemyDamageMultiplier, scaledBossHealth, scaledEnemyHealth } = require('../artifacts/ability-tests/game/core/EnemyScaling.js');
 const { SquirrelChiefEncounter } = require('../artifacts/ability-tests/game/core/SquirrelChiefEncounter.js');
 const { SceneryNavigation } = require('../artifacts/ability-tests/game/core/SceneryNavigation.js');
 const { BALANCE } = require('../artifacts/ability-tests/game/config/balance.js');
@@ -161,10 +162,10 @@ test('Scout Squirrel and Hedgehog Roller variants behave as specified in EnemyCo
   assert.ok(scout.position.x > 270, 'scout darts quickly toward player');
 
   const hedgehog = new EnemyController(scene, 200, 200, 0, undefined, undefined, 'hedgehog', 10);
-  const damageScale = 1 + 9 * BALANCE.enemy.damagePerLevel;
+  const damageScale = enemyDamageMultiplier(10);
   assert.equal(hedgehog.variant, 'hedgehog');
   assert.equal(hedgehog.sprite.scaleX, 0.95);
-  assert.equal(hedgehog.maxHealth, BALANCE.hedgehog.health + 9 * BALANCE.enemy.healthPerLevel);
+  assert.equal(hedgehog.maxHealth, scaledEnemyHealth(BALANCE.hedgehog.health, 10, 0));
   assert.equal(hedgehog.contactDamage, Math.round(BALANCE.hedgehog.walkDamage * damageScale));
 
   // Within windup range -> enters 420ms curl telegraph with squash
@@ -259,8 +260,9 @@ test('SquirrelChiefBoss and SquirrelChiefSystem wire 1.3x vulnerability, acorns,
   sys.update(16, player, 18);
   assert.equal(enemies.length, 1);
   const chief = sys.boss;
+  const spawnHealth = scaledBossHealth(SQUIRREL_CHIEF.health, game.level);
   assert.ok(chief.isBoss);
-  assert.equal(chief.health, 1166);
+  assert.equal(chief.health, spawnHealth);
   game.level = 10;
   assert.equal(chief.sprite.scaleX, 1.7);
   assert.equal(chief.sprite.tint, 0xffb36b);
@@ -289,7 +291,7 @@ test('SquirrelChiefBoss and SquirrelChiefSystem wire 1.3x vulnerability, acorns,
   chief.update(16, player);
   assert.equal(chief.vulnerability, 1.3);
   assert.ok(emitted.some(e => e[0] === 'audio:play' && e[1] === 'boss-impact'));
-  assert.equal(chief.maxHealth, 1166, 'an active fight keeps the original health');
+  assert.equal(chief.maxHealth, spawnHealth, 'an active fight keeps the original health');
 
   chief.isDead = true;
   sys.defeated();
@@ -299,7 +301,8 @@ test('SquirrelChiefBoss and SquirrelChiefSystem wire 1.3x vulnerability, acorns,
   assert.equal(enemies.length, 1);
   assert.notEqual(sys.encounter, firstEncounter);
   assert.equal(sys.encounter.phase, 'arrival');
-  assert.equal(sys.boss.maxHealth, 1873, 'a new fight uses the new level and the Encore multiplier');
+  assert.equal(sys.boss.maxHealth, scaledBossHealth(SQUIRREL_CHIEF.health, game.level, 1.5),
+    'a new fight uses the new level and the Encore multiplier');
   sys.destroy();
 });
 
@@ -410,8 +413,8 @@ test('Mystery scales with mysteryRank and pre-Lv10 stampedes use fawns', () => {
   assert.ok(stampedeEnemies.length > 0, 'pre-Lv10 stampede spawns runners');
   for (const runner of stampedeEnemies) {
     assert.equal(runner.variant, 'fawn');
-    assert.equal(runner.maxHealth, BALANCE.deer.fawn.health + 9 * BALANCE.enemy.healthPerLevel + BALANCE.enemy.healthPerMinute);
-    assert.equal(runner.contactDamage, Math.round(BALANCE.deer.fawn.contactDamage * (1 + 9 * BALANCE.enemy.damagePerLevel)));
+    assert.equal(runner.maxHealth, scaledEnemyHealth(BALANCE.deer.fawn.health, 10, 1));
+    assert.equal(runner.contactDamage, Math.round(BALANCE.deer.fawn.contactDamage * enemyDamageMultiplier(10)));
   }
   events.destroy();
 });

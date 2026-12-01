@@ -17,8 +17,8 @@ Above 40% health, alternate Jab → Jab → Backwash. Give the player a clear fi
 
 ## Starting balance
 
-- **Health** starts at 38,000 and gains 1.5% of that total per player level above 1. Siltbeak spawns with 51,680 health at level 25. Playtest for a 75–110 second fight with a build that can beat Rumbles.
-- **Damage** starts at 12 for Jab, 8 for Backwash, and 7 for contact. The player's level at spawn adds 1.25% per level above 1, up to 30% at level 25. The bonus lasts for the fight, and the Encore 3× multiplier and market modifiers apply to the scaled damage.
+- **Health** starts at 38,000 and follows the accelerating boss curve. Siltbeak spawns with 112,419 health at level 25. Playtest for a 75–110 second fight with a build that can beat Rumbles.
+- **Damage** starts at 12 for Jab, 8 for Backwash, and 7 for contact. At level 25 the 50% level bonus and 3× Encore multiplier bring those hits to 54, 36, and 31.5 damage before market modifiers. The level bonus is fixed when Siltbeak spawns.
 - **Reward** is 500 XP and the existing purple-and-gold relic chest on dry land. Use the ordinary boss-chest fallback if the player has exhausted the relic pool.
 - **Progression** treats Siltbeak as a one-time fight after the story victory. On defeat, start the next one-minute countdown for Oven Encore 1.
 

@@ -373,6 +373,65 @@ function setupDom({ coarse = false } = {}) {
   return { uiRoot, mockWindow, mockDocument, windowListeners, teardown };
 }
 
+test('treasure offers compare the equipped item and resolve choice or cache actions once', () => {
+  const dom = setupDom();
+  try {
+    const ui = new UIManager(new GameManager(), () => {}, CHARACTER, 'p.png', 'c.png');
+    const choices = [];
+    const choose = value => {
+      assert.equal(dom.uiRoot.querySelector('.treasure-panel'), null);
+      choices.push(value);
+    };
+
+    ui.showTreasureChoice('traveling-marionette', 'pocket-scarecrow', choose);
+    const offer = dom.uiRoot.querySelector('.treasure-panel');
+    assert.match(offer.querySelector('.rarity-epic').textContent, /Traveling Marionette/);
+    assert.match(offer.querySelector('.rarity-rare').textContent, /Pocket Scarecrow/);
+    const swap = offer.querySelector('.primary-button');
+    assert.equal(dom.mockDocument.activeElement, swap);
+    swap.click();
+    swap.click();
+    assert.deepEqual(choices, [true]);
+
+    ui.showTreasureChoice('honeycomb-jar', null, choose);
+    dom.uiRoot.querySelector('.treasure-panel .text-button').click();
+    assert.deepEqual(choices, [true, false]);
+
+    ui.showTreasureCache(choose);
+    assert.match(dom.uiRoot.querySelector('.treasure-panel .primary-button').textContent, /Restore 25 HP/);
+    const gold = dom.uiRoot.querySelector('.treasure-panel .text-button');
+    assert.match(gold.textContent, /Take 5 Gold/);
+    gold.click();
+    assert.deepEqual(choices, [true, false, true]);
+    ui.destroy();
+  } finally {
+    dom.teardown();
+  }
+});
+
+test('treasure HUD status stays visible alongside run updates and clears when removed', () => {
+  const dom = setupDom();
+  try {
+    const game = new GameManager();
+    const ui = new UIManager(game, () => {}, CHARACTER, 'p.png', 'c.png');
+    const strip = dom.uiRoot.querySelector('.status-strip');
+    const treasure = strip.querySelector('.treasure-pill');
+    assert.equal(treasure.hidden, true);
+    ui.setTreasureStatus('Traveling Marionette', '4/12 crystals');
+    assert.equal(strip.hidden, false);
+    assert.equal(treasure.hidden, false);
+    assert.match(treasure.textContent, /Traveling Marionette 4\/12 crystals/);
+    ui.update(game.getHudSnapshot());
+    assert.equal(strip.hidden, false);
+    ui.setTreasureStatus('');
+    assert.equal(treasure.hidden, true);
+    assert.equal(treasure.textContent, '');
+    ui.destroy();
+  } finally {
+    dom.teardown();
+  }
+});
+
 test('icons.ts provides distinct inline SVGs for all new HUD, weapon, and event icons', () => {
   const leafSvg = icon('leaf');
   const required = ['reroll', 'dash', 'sound-on', 'sound-off', 'aim', 'boomerang', 'lantern', 'shrine', 'shield'];

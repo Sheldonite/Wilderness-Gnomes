@@ -23,6 +23,7 @@ import {
   type MarketVendorId
 } from '../../config/marketItems';
 import { getPlayerCharacter, type PlayerCharacterDefinition } from '../../config/playerCharacters';
+import { TREASURES, type TreasureId } from '../../config/treasures';
 import { MarketProgress, marketProgress, type AnyWeaponId } from '../../core/MarketProgress';
 import { audioSystem } from '../../systems/AudioSystem';
 import type { Vector2Like } from '../../core/types';
@@ -43,6 +44,15 @@ const FALLBACK_WEAPON_NAMES: Record<AnyWeaponId, string> = {
   crossbow: 'Heartwood Crossbow',
   boomerang: 'Timber Boomerang',
   lantern: "Will-o'-Wisp Lantern"
+};
+
+const TREASURE_ICONS: Record<TreasureId, string> = {
+  'pocket-scarecrow': 'roots',
+  'honeycomb-jar': 'heart',
+  'traveling-marionette': 'ribbon',
+  'mothkeepers-pin': 'firefly',
+  'borrowed-herd-banner': 'shout',
+  'autumn-hourglass': 'clock'
 };
 
 function weaponLabel(id: AnyWeaponId): string {
@@ -91,6 +101,29 @@ function renderUpgradeTrack(item: MarketItem, rank: number, wallet: number, curr
     ${shortfall > 0 ? `<small class="market-shortfall">${shortfall} more ${currency === 'gold' ? 'gold' : shortfall === 1 ? 'rare rock' : 'rare rocks'} needed</small>` : ''}`;
 }
 
+function renderTreasureJournal(discoveredIds: readonly TreasureId[], open: boolean): string {
+  const discovered = new Set(discoveredIds);
+  return `<details class="market-treasure-journal" ${open ? 'open' : ''}>
+    <summary>
+      ${icon('chest')}
+      <span><strong>Treasure Journal</strong><small>${discovered.size} of ${TREASURES.length} discovered</small></span>
+    </summary>
+    <ul class="market-treasure-entries" aria-label="Treasure discoveries">
+      ${TREASURES.map(treasure => {
+        const found = discovered.has(treasure.id);
+        return `<li class="market-treasure-entry ${found ? 'is-discovered' : ''}" data-rarity="${treasure.rarity}">
+          <div class="market-treasure-medallion">${icon(TREASURE_ICONS[treasure.id])}</div>
+          <div>
+            <small class="market-treasure-rarity">${treasure.rarity}</small>
+            <h3>${found ? treasure.name : 'Undiscovered'}</h3>
+            <p>${found ? treasure.description : treasure.hint}</p>
+          </div>
+        </li>`;
+      }).join('')}
+    </ul>
+  </details>`;
+}
+
 /** A separate peaceful scene: no combat systems, spawners, XP or run clock. */
 export class MarketScene extends Phaser.Scene {
   private world!: MarketWorld;
@@ -116,12 +149,12 @@ export class MarketScene extends Phaser.Scene {
     if (this.shop) {
       if (event.key === 'Escape') { event.preventDefault(); audioSystem.play('ui-click'); this.closeShop(); }
       if (event.key === 'Tab') {
-        const buttons = [...this.root.querySelectorAll<HTMLButtonElement>('.market-shop button:not(:disabled)')];
-        const first = buttons[0], last = buttons[buttons.length - 1];
+        const controls = [...this.root.querySelectorAll<HTMLElement>('.market-shop button:not(:disabled), .market-shop summary')];
+        const first = controls[0], last = controls[controls.length - 1];
         const focused = document.activeElement;
         if (focused?.matches('[data-shop-item]')) {
           const direction = event.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
-          const nearby = buttons.filter(button => focused.compareDocumentPosition(button) & direction);
+          const nearby = controls.filter(control => focused.compareDocumentPosition(control) & direction);
           event.preventDefault();
           (event.shiftKey ? nearby.at(-1) ?? last : nearby[0] ?? first)?.focus();
         } else if (event.shiftKey && focused === first) { event.preventDefault(); last?.focus(); }
@@ -280,13 +313,16 @@ export class MarketScene extends Phaser.Scene {
   }
 
   private renderShop(focusItem?: string, focusBuyMode?: string, purchasedLevel?: number): void {
-    const previousScroll = this.root.querySelector<HTMLElement>('.market-shop')?.scrollTop ?? 0;
+    const previousShop = this.root.querySelector<HTMLElement>('.market-shop');
+    const previousScroll = previousShop?.scrollTop ?? 0;
+    const journalOpen = previousShop?.querySelector<HTMLDetailsElement>('.market-treasure-journal')?.open ?? false;
     this.root.querySelector('.market-shop-overlay')?.remove();
     if (!this.shop) return;
     const vendor = MARKET_VENDORS.find(v=>v.id===this.shop)!;
     const profile = this.progress.profile;
     const stock = MARKET_ITEMS.filter(item => item.vendorId === this.shop && item.kind !== 'character');
     const showTrackReceipt = Boolean(this.status && stock.some(item => item.id === focusItem && item.track));
+    const treasureJournal = this.shop === 'curios' ? renderTreasureJournal(profile.discoveredTreasures, journalOpen) : '';
     const outfitterSlots = this.shop === 'outfitter'
       ? `<div class="outfitter-slots" aria-label="Equipped cosmetic slots">${COSMETIC_SLOTS.map(slot => {
         const equippedId = profile.equippedCosmetics[slot];
@@ -295,7 +331,7 @@ export class MarketScene extends Phaser.Scene {
       }).join('')}</div>`
       : '';
     const panel = document.createElement('div'); panel.className='market-shop-overlay';
-    panel.innerHTML = `<section class="market-shop" role="dialog" aria-modal="true" aria-labelledby="shop-title" aria-describedby="shop-greeting" style="--shop-color:#${vendor.accent.toString(16)}"><button class="shop-close" aria-label="Close shop">${icon('cross')}</button><p class="market-eyebrow">MARKET DAY · ${vendor.keeper.toUpperCase()}'S STALL</p><h2 id="shop-title">${vendor.name}</h2><p id="shop-greeting" class="shop-greeting">“${vendor.greeting}”</p><div class="shop-summary"><span>${icon('leaf')} Yours for every future adventure</span><div class="shop-currencies"><b>${icon('gold')} ${profile.gold} gold</b><b class="shop-rock-balance">${icon('rock')} ${profile.rocks} rocks</b></div></div>${outfitterSlots}<div class="market-items">${this.shop==='forge'?`<article class="market-item fully-owned" data-shop-item="spell" tabindex="-1"><div class="market-item-art">${marketItemIcon('charm')}<span>${this.weaponId==='spell'?'✓ EQUIPPED':'✓ OWNED'}</span></div><h3>${WEAPONS.spell.name}</h3><p class="market-item-story">${WEAPONS.spell.description}</p><p class="market-item-rule">Your starting weapon. Always available.</p><button data-weapon="spell" ${this.weaponId==='spell'?'disabled':''}>${this.weaponId==='spell'?'Equipped':'Equip'}</button></article>`:''}${stock.map(item=>{
+    panel.innerHTML = `<section class="market-shop" role="dialog" aria-modal="true" aria-labelledby="shop-title" aria-describedby="shop-greeting" style="--shop-color:#${vendor.accent.toString(16)}"><button class="shop-close" aria-label="Close shop">${icon('cross')}</button><p class="market-eyebrow">MARKET DAY · ${vendor.keeper.toUpperCase()}'S STALL</p><h2 id="shop-title">${vendor.name}</h2><p id="shop-greeting" class="shop-greeting">“${vendor.greeting}”</p><div class="shop-summary"><span>${icon('leaf')} Yours for every future adventure</span><div class="shop-currencies"><b>${icon('gold')} ${profile.gold} gold</b><b class="shop-rock-balance">${icon('rock')} ${profile.rocks} rocks</b></div></div>${treasureJournal}${outfitterSlots}<div class="market-items">${this.shop==='forge'?`<article class="market-item fully-owned" data-shop-item="spell" tabindex="-1"><div class="market-item-art">${marketItemIcon('charm')}<span>${this.weaponId==='spell'?'✓ EQUIPPED':'✓ OWNED'}</span></div><h3>${WEAPONS.spell.name}</h3><p class="market-item-story">${WEAPONS.spell.description}</p><p class="market-item-rule">Your starting weapon. Always available.</p><button data-weapon="spell" ${this.weaponId==='spell'?'disabled':''}>${this.weaponId==='spell'?'Equipped':'Equip'}</button></article>`:''}${stock.map(item=>{
       const preview=marketItemPreview(this,item,this.character.id);
       const artwork=preview?`<img class="market-item-preview" src="${preview}" alt="${item.name} preview">`:marketItemIcon(item.icon);
       const rank=profile.ranks[item.id]??0,price=marketItemPrice(item.id,rank),full=price===null;

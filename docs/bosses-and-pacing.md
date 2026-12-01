@@ -5,8 +5,8 @@ This rebalance makes boss fights last and keeps the late game dangerous without 
 ## Every boss
 
 - The Squirrel Chief starts the sequence after 60 seconds of active play. Defeat starts a fresh 60-second countdown for the next boss. After King Rumbles' victory, choosing **Keep wandering** starts Siltbeak's countdown. Pauses and upgrade screens stop the countdown. Encore bosses use the same interval.
-- Each boss gains 1.5% of its base health per player level above 1. Encore health multipliers apply after level scaling. The Oven has 3,800 base health, Wonky has 15,000, and King Rumbles has 30,000.
-- Contact, projectiles, and special attacks gain 1.25% damage per player level above 1, up to 30%, before market and Encore modifiers. Both health and damage use the player's level when the boss spawns and stay at that scale for the fight.
+- Boss health grows at an increasing rate with player level. Its multiplier is `(1 + 0.03 × levels gained)²`, reaching about 1.61× at level 10 and 3.50× at level 30. Encore health multipliers apply after level scaling. The Oven has 3,800 base health, Wonky has 15,000, and King Rumbles has 30,000.
+- Contact, projectiles, and special attacks scale with level. Boss damage is 50% higher at level 25 and keeps rising toward a 75% bonus, before market and Encore modifiers. Health and damage use the player's level when the boss spawns and stay at that scale for the fight.
 - Knockback, pulls, crowd shoving and roots do not move a boss, and slows never take them below 70% speed (`BALANCE.boss.slowFloor`).
 - Bosses arrive in the open woods. Existing enemies stay, regular waves continue, and the compass points to a living boss offscreen. XP, level-ups, and chest upgrades work during the fight.
 
@@ -53,8 +53,8 @@ The lantern-carrying heron appears once after **Keep wandering**, before Oven En
 
 ## Between bosses
 
-- **Health** gains 3 points per player level above 1 plus 2 points per active run minute, based on the level and time when the enemy spawns.
-- **Damage** gains 3% per player level above 1, up to 75%, based on the level when the enemy spawns. This applies to contact, acorns, rolls, and swoops.
+- **Health** adds 3 points per player level above 1 to the creature's base health, then multiplies that total by `1 + 0.04 × levels gained`. Each active run minute adds 2 more points. A brown squirrel has 64 HP at level 10 and 231 HP at level 30 before the clock bonus.
+- **Damage** doubles at level 25 and keeps rising toward triple base damage, with smaller gains at higher levels. This applies to contact, acorns, rolls, and swoops. Health and damage use the player's level when the creature spawns.
 - **Speed** rises 6/min but is capped at +40% of each creature's base, so nothing outruns the base player.
 - **Crystals by creature:** squirrel 8, grey 10, fawn 8, doe 14, buck 30, armadillo 35. Bigger crystals look bigger.
 - From level 10, 30% of spawns are still squirrels.

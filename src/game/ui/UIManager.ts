@@ -4,6 +4,7 @@ import { ownedUpgrades, upgradeRank, upgradeName, upgradeBenefit, upgradePreview
 import type { GameManager } from '../core/GameManager';
 import type { HudSnapshot, UpgradeDefinition, UpgradeId, UpgradeSource } from '../core/types';
 import type { PlayerCharacterDefinition } from '../config/playerCharacters';
+import { getTreasure, TREASURE_EFFECTS, type TreasureId } from '../config/treasures';
 import { formatTime } from '../utils/math';
 import { icon, UPGRADE_ICONS } from './icons';
 import { ABILITY_IDS, ABILITY_NAMES, ASCENSION_RANK, AWAKENING_RANK, describeAbility, MAX_ABILITY_RANK, tierName } from '../config/abilities';
@@ -66,6 +67,7 @@ export class UIManager {
   private readonly bossMilestonePill: HTMLElement;
   private readonly wakingPill: HTMLElement;
   private readonly comboPill: HTMLElement;
+  private readonly treasurePill: HTMLElement;
   private readonly touchControls: HTMLElement;
   private readonly joystickEl: HTMLElement;
   private readonly joystickBase: HTMLElement;
@@ -76,6 +78,8 @@ export class UIManager {
   private previousFocus?: HTMLElement;
   private buildFingerprint = '';
   private lastStatusFingerprint = '';
+  private treasureLabel = '';
+  private treasureDetail = '';
   private receiptUntil = 0;
   private lastSnapshot = '';
   private muted: boolean;
@@ -205,6 +209,7 @@ export class UIManager {
           <div class="status-pill boss-milestone-pill" role="timer" hidden></div>
           <div class="status-pill waking-pill" hidden></div>
           <div class="status-pill combo-pill" hidden></div>
+          <div class="status-pill treasure-pill" hidden></div>
         </div>
         <div class="hud-top-right">
           <div class="hud-controls">
@@ -238,6 +243,7 @@ export class UIManager {
     this.bossMilestonePill = this.query('.boss-milestone-pill');
     this.wakingPill = this.query('.waking-pill');
     this.comboPill = this.query('.combo-pill');
+    this.treasurePill = this.query('.treasure-pill');
     this.touchControls = this.query('.touch-controls');
     this.joystickEl = this.query('.touch-joystick');
     this.joystickBase = this.query('.joystick-base');
@@ -383,6 +389,55 @@ export class UIManager {
   }
 
   hideOverlay(): void { this.clearOverlay(); }
+
+  setTreasureStatus(label: string, detail = ''): void {
+    if (label === this.treasureLabel && detail === this.treasureDetail) return;
+    this.treasureLabel = label;
+    this.treasureDetail = detail;
+    this.treasurePill.hidden = !label;
+    this.treasurePill.innerHTML = label ? `${icon('chest')}<span>${this.escapeHtml(label)}${detail ? ` <small>${this.escapeHtml(detail)}</small>` : ''}</span>` : '';
+    this.syncStatusStripVisibility();
+  }
+
+  showTreasureChoice(found: TreasureId, equipped: TreasureId | null, onChoose: (equip: boolean) => void): void {
+    const treasure = getTreasure(found);
+    if (!treasure) { onChoose(false); return; }
+    const current = equipped ? getTreasure(equipped) : undefined;
+    const alreadyEquipped = current?.id === treasure.id;
+    const instruction = alreadyEquipped ? 'This treasure is already equipped.'
+      : 'You can carry one treasure during this run.';
+    const list = this.createOverlay('Treasure found', instruction, 'WOODLAND TREASURE', 'chest', 'treasure-panel');
+    const card = (item: typeof treasure, status: string) => `
+      <article class="treasure-offer rarity-${item.rarity}">
+        <p class="treasure-offer-rarity">${status} · ${this.escapeHtml(item.rarity)}</p>
+        <h3>${this.escapeHtml(item.name)}</h3>
+        <p>${this.escapeHtml(item.description)}</p>
+      </article>`;
+    list.insertAdjacentHTML('beforeend', `<div class="treasure-offers">${card(treasure, alreadyEquipped ? 'Equipped' : 'Found')}${current && !alreadyEquipped ? card(current, 'Equipped') : ''}</div>`);
+    if (alreadyEquipped) this.addTreasureChoices(list, 'Continue', undefined, () => onChoose(false));
+    else this.addTreasureChoices(list, current ? 'Swap treasure' : 'Equip treasure', current ? 'Keep current treasure' : 'Leave treasure', onChoose);
+  }
+
+  showTreasureCache(onChoose: (gold: boolean) => void): void {
+    const list = this.createOverlay('Hidden cache', 'Choose one reward.', 'WOODLAND CACHE', 'chest', 'treasure-panel');
+    const { heal, gold } = TREASURE_EFFECTS.moth;
+    this.addTreasureChoices(list, `Restore ${heal} HP`, `Take ${gold} Gold`, restore => onChoose(!restore));
+  }
+
+  private addTreasureChoices(list: Element, primaryLabel: string, secondaryLabel: string | undefined, onChoose: (primary: boolean) => void): void {
+    const overlay = this.overlay;
+    const choose = (primary: boolean) => {
+      if (this.overlay !== overlay) return;
+      this.clearOverlay();
+      onChoose(primary);
+    };
+    const actions = document.createElement('div');
+    actions.className = 'treasure-actions';
+    this.addButton(actions, primaryLabel, () => choose(true), true);
+    if (secondaryLabel) this.addButton(actions, secondaryLabel, () => choose(false), false);
+    list.append(actions);
+    this.focusFirst();
+  }
 
   showLevelUp(
     choices: UpgradeDefinition[],
@@ -840,7 +895,11 @@ export class UIManager {
       }
     }
 
-    this.statusStrip.hidden = !(dashVisible || wardVisible || shoutVisible || harvestVisible || nextBossSeconds !== undefined || wakingVisible || comboVisible);
+    this.syncStatusStripVisibility();
+  }
+
+  private syncStatusStripVisibility(): void {
+    this.statusStrip.hidden = Array.from(this.statusStrip.children).every(pill => (pill as HTMLElement).hidden);
   }
 
   private showReceipt(heading: string, detail: string, ascension = false): void {

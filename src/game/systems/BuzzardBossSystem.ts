@@ -24,6 +24,9 @@ export class BuzzardBossSystem {
   private gustCone?: { origin: Vector2Like; direction: Vector2Like };
   private lastPhase?: BuzzardEncounter['phase'];
 
+  get legendaryChallengeComplete(): boolean { return this.encounter.diveChallengeComplete; }
+  get legendaryChallengeProgress(): number { return this.encounter.dodgedDiveCount; }
+
   constructor(private readonly scene: Phaser.Scene, private readonly game: GameManager, private readonly navigation: SceneryNavigation,
     private readonly hitPlayer: BuzzardHit, private readonly flingFeathers: FlingFeathers) {
     this.graphics = scene.add.graphics().setDepth(5);

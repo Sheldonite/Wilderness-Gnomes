@@ -434,13 +434,13 @@ test('boss contact and projectile damage use the spawn level and stack with Enco
       `${isBoss ? 'boss' : 'regular enemy'} ${projectile ? 'projectile' : 'contact'} damage`);
   }
 
-  game.level = 11;
+  game.level = 5;
   game.update(BOSS_WAIT_MS);
   assert.equal(game.startDueBoss()?.id, 'king');
-  game.level = 21;
+  game.level = 25;
   for (const isBoss of [false, true]) {
-    assertHitDamage(game, isBoss ? 1.125 : 1, isBoss, false);
-    assertHitDamage(game, isBoss ? 1.125 : 1, isBoss, true);
+    assertHitDamage(game, isBoss ? 1.1875 : 1, isBoss, false);
+    assertHitDamage(game, isBoss ? 1.1875 : 1, isBoss, true);
   }
 
   assert.equal(schedule.defeat('king', game.elapsedMs), true);
@@ -448,7 +448,7 @@ test('boss contact and projectile damage use the spawn level and stack with Enco
   game.pause();
   game.resume();
   assertHitDamage(game, 1, false, false);
-  assertHitDamage(game, 1.125, true, true);
+  assertHitDamage(game, 1.1875, true, true);
 
   game.pause('victory');
   game.resume();
@@ -456,8 +456,8 @@ test('boss contact and projectile damage use the spawn level and stack with Enco
   game.update(BOSS_WAIT_MS);
   assert.equal(game.startDueBoss()?.id, 'siltbeak');
   for (const isBoss of [false, true]) {
-    assertHitDamage(game, isBoss ? 3.75 : 2, isBoss, false);
-    assertHitDamage(game, isBoss ? 3.75 : 2, isBoss, true);
+    assertHitDamage(game, isBoss ? 4.5 : 2, isBoss, false);
+    assertHitDamage(game, isBoss ? 4.5 : 2, isBoss, true);
   }
 
   assertHitDamage(new GameManager(), 1, false, false);

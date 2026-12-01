@@ -11,6 +11,8 @@ export interface FeatherVolley { origin: Vector2Like; directions: Vector2Like[] 
 /** A blow King Frankie lands: damage, the direction the player is thrown, and how far. */
 export type BuzzardHit = (damage: number, push: Vector2Like, knockback: number) => void;
 
+const DIVE_CHALLENGE_TARGET = 2;
+
 /**
  * One encounter per run, advanced only on the gameplay clock.
  * He circles the player overhead (half damage, no body blows), then runs the next attack in
@@ -41,6 +43,7 @@ export class BuzzardEncounter {
   private divesLeft = 0;
   private travelled = 0;
   private hitThisDive = false;
+  private cleanDives = 0;
   private angle?: number;
   private healthFraction = 1;
 
@@ -52,6 +55,8 @@ export class BuzzardEncounter {
     return this.phase === 'perched' ? BUZZARD.perchVulnerability : this.phase === 'diving' ? 1 : BUZZARD.airborneVulnerability;
   }
   get nextAttack(): BuzzardAttack { return BUZZARD.attackOrder[this.attackIndex % BUZZARD.attackOrder.length]; }
+  get dodgedDiveCount(): number { return this.cleanDives; }
+  get diveChallengeComplete(): boolean { return this.cleanDives === DIVE_CHALLENGE_TARGET; }
 
   update(deltaMs: number, boss: Vector2Like, player: Vector2Like, playerRadius: number, healthFraction: number, hit: BuzzardHit): void {
     this.volley = undefined;
@@ -128,6 +133,7 @@ export class BuzzardEncounter {
       hit(BUZZARD.diveDamage, lane.direction, BUZZARD.diveKnockback);
     }
     if (this.travelled < lane.length - 1e-6) return;
+    if (!this.hitThisDive && this.cleanDives < DIVE_CHALLENGE_TARGET) this.cleanDives++;
     this.lane = undefined;
     if (this.divesLeft > 0) { this.phase = 'rising'; this.timer = BUZZARD.diveGapMs; this.angle = undefined; }
     else { this.phase = 'perched'; this.timer = this.enraged ? BUZZARD.enragedPerchMs : BUZZARD.perchMs; this.angle = undefined; }

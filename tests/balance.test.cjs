@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { BALANCE } = require('../artifacts/ability-tests/game/config/balance.js');
 const { RunEvents, ringCount, ringPositions, stampedeLane, stampedeStarts } = require('../artifacts/ability-tests/game/core/RunEvents.js');
-const { scaledBossHealth, bossDamageMultiplier } = require('../artifacts/ability-tests/game/core/EnemyScaling.js');
+const { scaledEnemyHealth, enemyDamageMultiplier, scaledBossHealth, bossDamageMultiplier } = require('../artifacts/ability-tests/game/core/EnemyScaling.js');
 const { GameManager } = require('../artifacts/ability-tests/game/core/GameManager.js');
 const { UpgradeSystem } = require('../artifacts/ability-tests/game/systems/UpgradeSystem.js');
 
@@ -33,17 +33,30 @@ test('a stampede lane is centred on its target and the herd queues behind its st
   assert.deepEqual(starts, [{ x: 250, y: 1000 }, { x: 190, y: 1000 }, { x: 130, y: 1000 }]);
 });
 
-test('boss health grows with player level and compounds with Encore health', () => {
-  assert.equal(scaledBossHealth(1000, 1), 1000);
-  assert.equal(scaledBossHealth(1000, 21), 1300);
-  assert.equal(scaledBossHealth(1000, 21, 1.5), 1950);
+test('regular enemy health gains accelerate and keep the run-clock bonus', () => {
+  const levels = [1, 10, 20, 30, 50];
+  assert.deepEqual(levels.map(level => scaledEnemyHealth(20, level, 0)), [20, 64, 136, 231, 494]);
+  assert.equal(scaledEnemyHealth(20, 30, 5), 241);
 });
 
-test('boss damage scales more slowly than health and caps at 30% bonus', () => {
+test('boss health gains accelerate and compound with Encore health', () => {
+  assert.equal(scaledBossHealth(1000, 1), 1000);
+  assert.equal(scaledBossHealth(1000, 10), 1613);
+  assert.equal(scaledBossHealth(1000, 30), 3497);
+  assert.equal(scaledBossHealth(1000, 50), 6101);
+  assert.equal(scaledBossHealth(1000, 30, 1.5), 5245);
+});
+
+test('enemy and boss damage keep climbing past level 25 with diminishing gains', () => {
+  assert.equal(enemyDamageMultiplier(1), 1);
+  assert.equal(enemyDamageMultiplier(25), 2);
+  assert.equal(enemyDamageMultiplier(73), 2.5);
+  assert.ok(enemyDamageMultiplier(100) > 2.5 && enemyDamageMultiplier(100) < 3);
   assert.equal(bossDamageMultiplier(1), 1);
-  assert.equal(bossDamageMultiplier(21), 1.25);
-  assert.equal(bossDamageMultiplier(25), 1.3);
-  assert.equal(bossDamageMultiplier(100), 1.3);
+  assert.equal(bossDamageMultiplier(13), 1.375);
+  assert.equal(bossDamageMultiplier(25), 1.5);
+  assert.equal(bossDamageMultiplier(49), 1.6);
+  assert.ok(bossDamageMultiplier(100) > 1.6 && bossDamageMultiplier(100) < 1.75);
 });
 
 test('Split Charm stops being offered after its pick limit', () => {

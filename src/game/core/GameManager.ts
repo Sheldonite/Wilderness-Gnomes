@@ -1,6 +1,7 @@
 import { BALANCE } from '../config/balance';
 import { ABILITIES, ABILITY_NAMES, awakeningTier, emptyAbilityRanks } from '../config/abilities';
 import { BOSS_ABILITY_NAMES } from '../config/bossAbilities';
+import { getTreasure } from '../config/treasures';
 import { getWeapon } from '../config/weapons';
 import { COMPANION_BY_CHARACTER, COMPANION_NAMES, companionRankForLevel, companionPower, frankieBirdsForRank } from '../config/companions';
 import { CHARACTER_PASSIVES } from '../config/playerCharacters';
@@ -339,7 +340,7 @@ export class GameManager {
       if (source === 'companion') return COMPANION_NAMES[this.playerStats.companionId] ?? 'Companion';
       if (source in ABILITY_NAMES) return ABILITY_NAMES[source as AbilityId];
       if (source in BOSS_ABILITY_NAMES) return BOSS_ABILITY_NAMES[source as BossAbilityId];
-      return source;
+      return getTreasure(source)?.name ?? source;
     };
     return Array.from(this.damageBySource.entries())
       .filter(([, dmg]) => dmg > 0)

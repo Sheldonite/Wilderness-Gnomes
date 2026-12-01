@@ -14,22 +14,23 @@ export const BALANCE = {
     separationRadius: 34,
     xpValue: 8,
     healthPerLevel: 3,
+    healthGrowthPerLevel: 0.04,
     /** A small health increase with the run clock alongside the level curve. */
     healthPerMinute: 2,
     /** Speed rises per minute, but never past this fraction of the creature's own base speed. */
     speedPerMinute: 6,
     maxSpeedBonus: 0.4,
-    damagePerLevel: 0.03,
-    maxDamageBonus: 0.75
+    maxDamageBonus: 2,
+    damageHalfBonusLevels: 24
   },
   /** Crystals dropped per creature: sturdier foes are worth more. */
   enemyXp: { brown: 8, grey: 10, scout: 10, hedgehog: 16, fawn: 8, doe: 14, buck: 30, armadillo: 35, buzzard: 26 },
   boss: {
     /** Bosses shrug off shoves and pulls, and are never slowed below this multiplier. */
     slowFloor: 0.7,
-    healthPerLevel: 0.015,
-    damagePerLevel: 0.0125,
-    maxDamageBonus: 0.30
+    healthGrowthPerLevel: 0.03,
+    maxDamageBonus: 0.75,
+    damageHalfBonusLevels: 12
   },
   encore: { enemyDamageMultiplier: 2, bossDamageMultiplier: 3 },
   elite: {

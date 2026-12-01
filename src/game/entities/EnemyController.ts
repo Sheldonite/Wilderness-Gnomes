@@ -175,12 +175,16 @@ export class EnemyController {
   isDead = false;
   /** Elites are tougher, gilded, worth more crystals, and leave a chest behind. */
   elite = false;
+  /** Only the guaranteed golden hedgehog carries the featured reward. */
+  featuredChestCarrier = false;
   /** Damage taken is multiplied by this; bosses raise it while stunned or dizzy. */
   vulnerability = 1;
   readonly isBoss: boolean;
   private readonly bossContact?: number;
   private scale: number;
   private run?: { direction: Vector2Like; left: number; speed: number };
+  private finishingStampede = false;
+  private hitPlayerWhileStampeding = false;
   slowMultiplier = 1;
   lastContactDamageAt = -Infinity;
   private rootMs = 0;
@@ -274,9 +278,19 @@ export class EnemyController {
   /** Stampede: gallop straight along a lane for a while, then hunt the player as usual. */
   stampede(direction: Vector2Like, distance: number, speed: number): void {
     this.run = { direction: normalize(direction.x, direction.y), left: distance, speed };
+    this.finishingStampede = false;
+    this.hitPlayerWhileStampeding = false;
   }
 
   get stampeding(): boolean { return Boolean(this.run); }
+  get stampedeLaneActive(): boolean { return this.stampeding || this.finishingStampede; }
+  get stampedeHitPlayer(): boolean { return this.hitPlayerWhileStampeding; }
+
+  /** The last step can still hit before this deer starts pursuing normally. */
+  resolveStampedeContact(hit: boolean): void {
+    if (hit) this.hitPlayerWhileStampeding = true;
+    this.finishingStampede = false;
+  }
 
   get isRanged(): boolean {
     return this.profile.ranged;
@@ -329,6 +343,7 @@ export class EnemyController {
     run.left -= step;
     if (run.left <= 0 || (step > 0 && Math.hypot(safe.x - before.x, safe.y - before.y) < step * .3)) {
       this.run = undefined;
+      this.finishingStampede = true;
     }
   }
 

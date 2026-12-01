@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { ChestDrops } = require('../artifacts/ability-tests/game/core/ChestDrops.js');
+const { getTreasure } = require('../artifacts/ability-tests/game/config/treasures.js');
 const { GameManager, xpThreshold } = require('../artifacts/ability-tests/game/core/GameManager.js');
 const { SceneryNavigation } = require('../artifacts/ability-tests/game/core/SceneryNavigation.js');
 const { UpgradeSystem } = require('../artifacts/ability-tests/game/systems/UpgradeSystem.js');
@@ -45,6 +46,46 @@ test('the featured level-3 carrier survives a failed spawn and dispatches before
   drops.advanceToLevel(4);
   assert.equal(drops.dispatchCarrier(() => assert.fail('no carrier is owed')), false);
   assert.deepEqual(attempted, ['featured-hedgehog', 'featured-hedgehog', 'elite', 'elite', 'elite']);
+});
+
+test('the featured chest gives a Rare, and its second collected elite chest guarantees an Epic', () => {
+  const drops = new ChestDrops(ground, () => .9);
+  const game = new GameManager();
+  const collect = chest => {
+    assert.equal(drops.collectNearby(chest.position, game), chest);
+    assert.equal(game.upgradeSource, chest.kind);
+    game.resumeAfterUpgrade();
+    return chest.treasure;
+  };
+
+  const ordinary = drops.addChest({ x: origin.x + 80, y: origin.y }, 'elite');
+  assert.equal(collect(drops.addChest(origin, 'elite')), undefined);
+  assert.equal(getTreasure(collect(drops.addChest(origin, 'featured-hedgehog'))).rarity, 'rare');
+  assert.equal(collect(ordinary), undefined, 'the counter follows collection order rather than spawn order');
+  assert.equal(collect(drops.addBoss(origin, 'autumn-hourglass')), 'autumn-hourglass');
+  assert.equal(getTreasure(collect(drops.addChest(origin, 'elite'))).rarity, 'epic');
+  assert.equal(collect(drops.addChest(origin, 'elite')), undefined);
+  assert.equal(collect(drops.addChest(origin, undefined, 'borrowed-herd-banner')), 'borrowed-herd-banner');
+});
+
+test('an early Epic counts toward the guarantee and later offers avoid the equipped treasure', () => {
+  const rolls = [0, 0, 0, 0, 0];
+  const drops = new ChestDrops(ground, () => rolls.shift() ?? .9);
+  const game = new GameManager();
+  drops.addChest(origin, 'featured-hedgehog');
+  assert.equal(getTreasure(drops.collectNearby(origin, game).treasure).rarity, 'rare');
+  game.resumeAfterUpgrade();
+  drops.addChest(origin, 'elite');
+  const equipped = drops.collectNearby(origin, game).treasure;
+  assert.equal(getTreasure(equipped).rarity, 'epic');
+  game.resumeAfterUpgrade();
+  drops.addChest(origin, 'elite');
+  const replacement = drops.collectNearby(origin, game, equipped).treasure;
+  assert.notEqual(replacement, equipped);
+  assert.equal(getTreasure(replacement).rarity, 'epic');
+  game.resumeAfterUpgrade();
+  drops.addChest(origin, 'elite');
+  assert.equal(drops.collectNearby(origin, game).treasure, undefined);
 });
 
 test('placement stays nearby on reachable ground, inside arena edges, without overlapping chests', () => {

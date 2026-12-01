@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { ChestDrops, type ChestCarrier } from '../core/ChestDrops';
 import { LOOK, reducedMotion } from '../config/presentation';
+import type { TreasureId } from '../config/treasures';
 import type { GameManager } from '../core/GameManager';
 import type { SceneryNavigation } from '../core/SceneryNavigation';
 import type { Vector2Like } from '../core/types';
@@ -10,6 +11,8 @@ export class ChestSystem {
   readonly drops: ChestDrops;
   private readonly views = new Map<number, { body: Phaser.GameObjects.Graphics; glow: Phaser.GameObjects.Graphics }>();
   private retryMs = 0;
+  private collectedTreasure?: TreasureId;
+  private collectedEliteChest?: Vector2Like;
 
   /**
    * When set, earned chests are never handed out for free: each one arrives carried by a golden
@@ -25,7 +28,7 @@ export class ChestSystem {
     });
   }
 
-  update(deltaMs: number, player: Vector2Like, game: GameManager): boolean {
+  update(deltaMs: number, player: Vector2Like, game: GameManager, equipped?: TreasureId | null): boolean {
     if (game.state !== 'Playing') return false;
     this.drops.advanceToLevel(game.level, game.marketBonuses.extraChestChance);
     this.retryMs -= deltaMs;
@@ -42,8 +45,10 @@ export class ChestSystem {
       const pulse = reducedMotion() ? .5 : (Math.sin(game.elapsedMs / 420 + id) + 1) / 2;
       view.glow.setAlpha(.45 + pulse * .35).setScale(1 + pulse * .08);
     }
-    const collected = this.drops.collectNearby(player, game);
+    const collected = this.drops.collectNearby(player, game, equipped);
     if (!collected) return false;
+    this.collectedTreasure = collected.treasure;
+    this.collectedEliteChest = collected.carrier ? collected.position : undefined;
     this.removeView(collected.id);
     this.scene.events.emit('audio:play', 'chest');
     this.scene.events.emit('presentation:level', collected.position);
@@ -52,14 +57,26 @@ export class ChestSystem {
 
   get positions(): Vector2Like[] { return this.drops.chests.map(chest => chest.position); }
 
-  /** An elite's chest, placed on dry ground where it fell. */
-  dropChest(position: Vector2Like): void {
-    const chest = this.drops.addChest(this.navigation.nearestDry(position, 24));
+  consumeTreasure(): TreasureId | undefined {
+    const treasure = this.collectedTreasure;
+    this.collectedTreasure = undefined;
+    return treasure;
+  }
+
+  consumeCollectedEliteChest(): Vector2Like | undefined {
+    const position = this.collectedEliteChest;
+    this.collectedEliteChest = undefined;
+    return position;
+  }
+
+  /** A standard upgrade chest placed on dry ground where the foe fell. */
+  dropChest(position: Vector2Like, carrier?: ChestCarrier, treasure?: TreasureId): void {
+    const chest = this.drops.addChest(this.navigation.nearestDry(position, 24), carrier, treasure);
     this.createView(chest.id, chest.position);
   }
 
-  dropBoss(position: Vector2Like): void {
-    const chest = this.drops.addBoss(this.navigation.nearestDry(position, 24));
+  dropBoss(position: Vector2Like, treasure?: TreasureId): void {
+    const chest = this.drops.addBoss(this.navigation.nearestDry(position, 24), treasure);
     this.createView(chest.id, chest.position, true);
   }
 
@@ -83,7 +100,7 @@ export class ChestSystem {
       body.fillStyle(0xffdf83).fillTriangle(-10, -32, -12, -43, 0, -37).fillTriangle(0, -37, 12, -43, 10, -32).fillRect(-10, -34, 20, 4);
       body.setScale(1.3);
     }
-this.views.set(id, { body, glow });
+    this.views.set(id, { body, glow });
   }
 
   private removeView(id: number): void {

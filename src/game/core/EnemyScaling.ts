@@ -5,20 +5,30 @@ function levelsGained(level: number): number {
 }
 
 export function scaledEnemyHealth(base: number, level: number, minutes: number): number {
-  const { healthPerLevel, healthPerMinute } = BALANCE.enemy;
-  return Math.round(base + levelsGained(level) * healthPerLevel + Math.max(0, minutes) * healthPerMinute);
+  const { healthPerLevel, healthGrowthPerLevel, healthPerMinute } = BALANCE.enemy;
+  const levels = levelsGained(level);
+  const healthFromLevel = (base + levels * healthPerLevel) * (1 + levels * healthGrowthPerLevel);
+  return Math.round(healthFromLevel + Math.max(0, minutes) * healthPerMinute);
+}
+
+/** Reaches half of the configured damage bonus at the given level gain, then keeps rising toward it. */
+function damageMultiplier(level: number, { maxDamageBonus, damageHalfBonusLevels }: {
+  maxDamageBonus: number;
+  damageHalfBonusLevels: number;
+}): number {
+  const levels = levelsGained(level);
+  return 1 + maxDamageBonus * levels / (levels + damageHalfBonusLevels);
 }
 
 export function enemyDamageMultiplier(level: number): number {
-  const { damagePerLevel, maxDamageBonus } = BALANCE.enemy;
-  return 1 + Math.min(maxDamageBonus, levelsGained(level) * damagePerLevel);
+  return damageMultiplier(level, BALANCE.enemy);
 }
 
 export function scaledBossHealth(base: number, level: number, encounterMultiplier = 1): number {
-  return Math.round(base * (1 + levelsGained(level) * BALANCE.boss.healthPerLevel) * encounterMultiplier);
+  const growth = 1 + levelsGained(level) * BALANCE.boss.healthGrowthPerLevel;
+  return Math.round(base * growth ** 2 * encounterMultiplier);
 }
 
 export function bossDamageMultiplier(level: number): number {
-  const { damagePerLevel, maxDamageBonus } = BALANCE.boss;
-  return 1 + Math.min(maxDamageBonus, levelsGained(level) * damagePerLevel);
+  return damageMultiplier(level, BALANCE.boss);
 }

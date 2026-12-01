@@ -11,6 +11,7 @@ import {
   type MarketCurrency,
   type MarketItemId
 } from '../config/marketItems';
+import { getTreasure, type TreasureId } from '../config/treasures';
 import {
   backupCorruptMarketProfile,
   CHARACTER_UNLOCKS,
@@ -140,7 +141,8 @@ export class MarketProgress {
       equippedCosmetics: { ...this.current.equippedCosmetics },
       ranks: { ...this.current.ranks },
       settledRuns: [...this.current.settledRuns],
-      collectedRocks: [...this.current.collectedRocks]
+      collectedRocks: [...this.current.collectedRocks],
+      discoveredTreasures: [...this.current.discoveredTreasures]
     };
   }
 
@@ -200,6 +202,17 @@ export class MarketProgress {
     const balance = Math.min(Number.MAX_SAFE_INTEGER, this.current.rocks + 1);
     const saved = this.persist({ ...this.current, rocks: balance, collectedRocks: [...this.current.collectedRocks, id] });
     return { balance, saved, awarded: true };
+  }
+
+  /** Record a first sighting in Wren's journal as soon as the treasure is presented. */
+  discoverTreasure(id: TreasureId): void {
+    if (!getTreasure(id)) return;
+    this.refresh();
+    if (this.current.discoveredTreasures.includes(id)) {
+      if (this.dirty) this.persist(this.current);
+      return;
+    }
+    this.persist({ ...this.current, discoveredTreasures: [...this.current.discoveredTreasures, id] });
   }
 
   settleRun(runId: string, level: number, bonusGold = 0): RunSettlementResult {

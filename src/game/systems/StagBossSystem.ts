@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { STAG, STAG_LOOK } from '../config/stagBoss';
 import { reducedMotion } from '../config/presentation';
 import { scaledBossHealth } from '../core/EnemyScaling';
+import type { StampedeLaneRead } from '../core/RunEvents';
 import { StagEncounter, type StagHit } from '../core/StagEncounter';
 import type { GameManager } from '../core/GameManager';
 import type { SceneryNavigation } from '../core/SceneryNavigation';
@@ -10,7 +11,7 @@ import type { EnemyController } from '../entities/EnemyController';
 import { StagBoss } from '../entities/StagBoss';
 
 /** Wonky calls the herd: the scene runs `lanes` stampedes of `count` deer across the fight. */
-export type CallHerd = (lanes: number, count: number) => void;
+export type CallHerd = (lanes: number, count: number) => readonly StampedeLaneRead[] | void;
 /** Launch velvet antler shards from `origin` along each direction. */
 export type FlingShards = (origin: Vector2Like, directions: Vector2Like[]) => void;
 
@@ -29,6 +30,9 @@ export class StagBossSystem {
   private roarAt: Vector2Like = { x: 0, y: 0 };
   private rutShown = false;
   private lastPhase?: StagEncounter['phase'];
+
+  get legendaryChallengeComplete(): boolean { return this.encounter.dodgedFullHerd; }
+  get legendaryChallengeProgress(): number { return this.legendaryChallengeComplete ? 1 : 0; }
 
   constructor(private readonly scene: Phaser.Scene, private readonly game: GameManager, private readonly navigation: SceneryNavigation,
     private readonly hitPlayer: StagHit, private readonly callHerd: CallHerd = () => {},
@@ -69,7 +73,8 @@ export class StagBossSystem {
     const fraction = this.boss.health / this.boss.maxHealth;
     this.encounter.update(deltaMs, this.boss.position, player, playerRadius, fraction, this.hitPlayer);
     if (this.encounter.pendingStampedes) {
-      this.callHerd(STAG.stampedeLanes * this.encounter.pendingStampedes, STAG.stampedeCount);
+      const lanes = this.callHerd(STAG.stampedeLanes * this.encounter.pendingStampedes, STAG.stampedeCount);
+      if (lanes) this.encounter.trackHerdLanes(lanes);
       this.encounter.pendingStampedes = 0;
       this.announce('Wonky bellows for the herd! Watch the lanes!');
     }

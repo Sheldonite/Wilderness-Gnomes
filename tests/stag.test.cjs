@@ -174,6 +174,32 @@ test('Wonky calls the herd once at each stampede threshold', () => {
   fight.update(16, boss, player, 18, .1, quiet); assert.equal(fight.pendingStampedes, 1);
 });
 
+test('Wonky requires both lanes of the same herd to resolve cleanly and offers a retry', () => {
+  const fight = ready();
+  const results = ['pending', 'pending', 'pending', 'pending'];
+  fight.trackHerdLanes(results.map((_, index) => () => results[index]));
+
+  results[0] = 'dodged';
+  assert.equal(fight.dodgedFullHerd, false, 'one completed lane does not qualify');
+  results[1] = 'hit';
+  results[2] = 'dodged';
+  assert.equal(fight.dodgedFullHerd, false, 'one clean lane from each herd cannot be combined');
+  results[3] = 'dodged';
+  assert.equal(fight.dodgedFullHerd, true, 'the second herd was fully dodged');
+  fight.defeat();
+  assert.equal(fight.dodgedFullHerd, true);
+  assert.equal(new StagEncounter().dodgedFullHerd, false, 'new encounters reset the challenge');
+});
+
+test('Wonky is not qualified by an empty lane or one still running at defeat', () => {
+  const fight = ready();
+  let lastLane = 'pending';
+  fight.trackHerdLanes([() => 'dodged', () => 'unavailable', () => 'dodged', () => lastLane]);
+  fight.defeat();
+  lastLane = 'dodged';
+  assert.equal(fight.dodgedFullHerd, false);
+});
+
 /** Windup length at this health, for a fresh (not feinted) charge. */
 const windupFor = health => health <= STAG.rutFraction ? STAG.rutWindupMs : health <= STAG.enrageFraction ? STAG.enragedWindupMs : STAG.windupMs;
 

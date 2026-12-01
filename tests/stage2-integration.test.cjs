@@ -6,6 +6,9 @@ const vm = require('node:vm');
 const ts = require('typescript');
 
 const { BALANCE } = require('../artifacts/ability-tests/game/config/balance.js');
+const { enemyDamageMultiplier, scaledEnemyHealth } = require('../artifacts/ability-tests/game/core/EnemyScaling.js');
+const { getTreasure, TREASURES, TREASURE_EFFECTS } = require('../artifacts/ability-tests/game/config/treasures.js');
+const { TreasureRun } = require('../artifacts/ability-tests/game/core/TreasureRun.js');
 const { GameManager } = require('../artifacts/ability-tests/game/core/GameManager.js');
 const { CombatResolver } = require('../artifacts/ability-tests/game/core/CombatResolver.js');
 const { ChestDrops } = require('../artifacts/ability-tests/game/core/ChestDrops.js');
@@ -224,7 +227,7 @@ test('Stage 2 market bonuses scale magnet radius, extra chest drops, and all fou
   assert.equal(tobCharmed.damage, Math.round(tobBase.damage * 1.3));
 });
 
-test('battle music follows each living scheduled boss and returns to the woods on defeat', () => {
+test('scheduled boss fights play their own music and award qualifying Legendary treasures alongside the chest', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../src/game/phaser/scenes/GameScene.ts'), 'utf8');
   const code = ts.transpileModule(source.replaceAll('import.meta.env.DEV', 'false'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true }
@@ -255,8 +258,14 @@ test('battle music follows each living scheduled boss and returns to the woods o
   scene.player = { position: { x: 1, y: 1 } };
   scene.events = { emit() {} };
   scene.abilities = { simulation: { noteKill() {} } };
-  scene.chestSystem = { dropChest() {} };
-  scene.upgradeSystem = { getBossChoices: () => [] };
+  scene.runEvents = { announce() {} };
+  const drops = [];
+  scene.chestSystem = {
+    dropChest(_position, _carrier, treasure) { drops.push({ kind: 'chest', treasure }); },
+    dropBoss(_position, treasure) { drops.push({ kind: 'boss', treasure }); }
+  };
+  let hasRelicChoices = true;
+  scene.upgradeSystem = { getBossChoices: () => hasRelicChoices ? [{}] : [] };
   let keepWandering;
   scene.uiManager = { showVictory(continueRun) { keepWandering = continueRun; }, hideOverlay() {} };
   const encounters = { chief: 'squirrelChief', oven: 'oven', stag: 'stag', buzzard: 'buzzard', king: 'king', siltbeak: 'siltbeak' };
@@ -266,6 +275,7 @@ test('battle music follows each living scheduled boss and returns to the woods o
         this.boss = { position, isBoss: true, isDead: false };
         enemies.push(this.boss);
       },
+      legendaryChallengeComplete: system === 'stag' || system === 'buzzard',
       defeated() {}
     };
   }
@@ -285,8 +295,12 @@ test('battle music follows each living scheduled boss and returns to the woods o
     boss.isDead = true;
     scene.syncBattleMusic();
     assert.deepEqual(requests.at(-1), ['woods'], 'a stale scheduled boss ID does not play its theme');
+    hasRelicChoices = id !== 'buzzard';
     scene.killEnemy(boss);
     assert.deepEqual(requests.at(-1), ['woods']);
+    if (id === 'stag') assert.deepEqual(drops.at(-1), { kind: 'boss', treasure: 'borrowed-herd-banner' });
+    if (id === 'buzzard') assert.deepEqual(drops.at(-1), { kind: 'chest', treasure: 'autumn-hourglass' });
+    if (id === 'oven') assert.equal(drops.at(-1).treasure, undefined);
     if (id === 'king') {
       assert.equal(scene.gameManager.victorious, true);
       scene.showVictory();
@@ -432,9 +446,14 @@ test('Stage 2 weapon shots, chests, and rare rocks emit audio:play SFX events', 
   emittedEvents.length = 0;
   const chestSystem = new ChestSystem(scene, nav);
   const gmChest = new GameManager('spell', undefined, 'wizard');
-  chestSystem.dropChest({ x: 500, y: 500 });
+  chestSystem.dropChest({ x: 500, y: 500 }, 'featured-hedgehog');
   assert.equal(chestSystem.update(16, { x: 500, y: 500 }, gmChest), true);
   assert.ok(emittedEvents.some(e => e.event === 'audio:play' && e.args[0] === 'chest'));
+  assert.equal(gmChest.upgradeSource, 'chest');
+  assert.equal(getTreasure(chestSystem.consumeTreasure()).rarity, 'rare');
+  assert.deepEqual({ ...chestSystem.consumeCollectedEliteChest() }, { x: 500, y: 500 });
+  assert.equal(chestSystem.consumeTreasure(), undefined);
+  assert.equal(chestSystem.consumeCollectedEliteChest(), undefined);
 
   // RareRockSystem emits 'rock' on pickup
   emittedEvents.length = 0;
@@ -486,8 +505,8 @@ test('Stage 2 lead and reinforcement squirrels close in on opposite flanks', () 
   assert.ok(enemies.slice(3).every(e => e.position.x > player.x));
   assert.ok(spawned.every(e => e.maxHealth === BALANCE.enemy.health && e.contactDamage === BALANCE.enemy.contactDamage));
   for (const squirrel of enemies.slice(spawned.length)) {
-    assert.equal(squirrel.maxHealth, BALANCE.enemy.health + 4 * BALANCE.enemy.healthPerLevel);
-    assert.equal(squirrel.contactDamage, Math.round(BALANCE.enemy.contactDamage * (1 + 4 * BALANCE.enemy.damagePerLevel)));
+    assert.equal(squirrel.maxHealth, scaledEnemyHealth(BALANCE.enemy.health, 5, 0));
+    assert.equal(squirrel.contactDamage, Math.round(BALANCE.enemy.contactDamage * enemyDamageMultiplier(5)));
   }
   for (const squirrel of enemies) {
     assert.equal(squirrel.variant, 'brown');
@@ -664,6 +683,7 @@ test('Stage 2 Level 3 dispatches a golden hedgehog before other elite carriers',
   chestSystem.update(500, player, gm);
   assert.deepEqual(enemies.map(enemy => enemy.variant), ['hedgehog']);
   assert.equal(enemies[0].elite, true);
+  assert.equal(enemies[0].featuredChestCarrier, true);
   assert.equal(chestSystem.drops.pending, 1);
   assert.equal(chestSystem.drops.chests.length, 0);
 
@@ -675,7 +695,36 @@ test('Stage 2 Level 3 dispatches a golden hedgehog before other elite carriers',
   runEvents.update(7500, true, gm.level, 0, player, camera, enemies, spawner);
   chestSystem.update(500, player, gm);
   assert.deepEqual(enemies.map(enemy => enemy.variant), ['hedgehog', 'brown', 'brown']);
+  assert.deepEqual(enemies.map(enemy => enemy.featuredChestCarrier), [true, false, false]);
   assert.equal(chestSystem.drops.pending, 0);
+  runEvents.destroy();
+});
+
+test('stampede lanes resolve after contact, including a final-step hit absorbed by a ward', () => {
+  const { scene, load } = loadTsWithPhaserMock();
+  const { RunEventSystem } = load('src/game/systems/RunEventSystem.ts');
+  const { CollisionSystem } = load('src/game/systems/CollisionSystem.ts');
+  const runEvents = new RunEventSystem(scene, new SceneryNavigation(false, false, true));
+  const game = new GameManager('spell');
+  game.playerStats.abilityRanks['barkskin-ward'] = 1;
+  const player = { x: 1600, y: 1600 };
+  const enemies = [];
+  const lanes = runEvents.launchStampede(player, 2, 1, 1);
+  assert.deepEqual(Array.from(lanes, read => read()), ['pending', 'pending']);
+
+  const frameMs = 6000;
+  runEvents.update(frameMs, false, 1, 0, player, undefined, enemies, undefined);
+  assert.equal(enemies.length, 2);
+  for (const enemy of enemies) enemy.update(frameMs, player, 0);
+  assert.deepEqual(Array.from(lanes, read => read()), ['pending', 'pending'], 'movement finished but contact is still pending');
+
+  const collisions = new CollisionSystem();
+  const health = game.playerStats.health;
+  collisions.update(frameMs, { position: enemies[1].position, radius: 18 }, game, enemies, [], [], () => {});
+  assert.equal(game.playerStats.health, health, 'the ward absorbed the hit');
+  assert.deepEqual(Array.from(lanes, read => read()), ['dodged', 'hit']);
+  collisions.update(frameMs + 1000, { position: enemies[0].position, radius: 18 }, game, enemies, [], [], () => {});
+  assert.deepEqual(Array.from(lanes, read => read()), ['dodged', 'hit'], 'normal contact later cannot spoil a dodge');
   runEvents.destroy();
 });
 
@@ -726,7 +775,163 @@ test('Stage 2 opening squirrels handle a zeroed camera view and ring enemies sca
   runEvents.trigger({ kind: 'ring', count: 4 }, 10, 0, player, zeroViewCamera, lv10Ring, spawner);
   assert.equal(lv1Ring[0].maxHealth, BALANCE.enemy.health);
   assert.equal(lv1Ring[0].contactDamage, BALANCE.enemy.contactDamage);
-  assert.equal(lv10Ring[0].maxHealth, BALANCE.deer.fawn.health + 9 * BALANCE.enemy.healthPerLevel);
-  assert.equal(lv10Ring[0].contactDamage, Math.round(BALANCE.deer.fawn.contactDamage * (1 + 9 * BALANCE.enemy.damagePerLevel)));
+  assert.equal(lv10Ring[0].maxHealth, scaledEnemyHealth(BALANCE.deer.fawn.health, 10, 0));
+  assert.equal(lv10Ring[0].contactDamage, Math.round(BALANCE.deer.fawn.contactDamage * enemyDamageMultiplier(10)));
   runEvents.destroy();
+});
+
+function figurine(position, details = {}) {
+  return { id: 1, position, radius: 12, isDead: false, elite: false, isBoss: false, displace() {}, ...details };
+}
+
+function setupTreasure(navigation = {}) {
+  const { load } = loadTsWithPhaserMock();
+  const { TreasureSystem } = load('src/game/systems/TreasureSystem.ts');
+  const drawn = new Set();
+  const methods = ['clear', 'setDepth', 'setOrigin', 'setTint', 'setAlpha', 'setPosition', 'play',
+    'fillStyle', 'lineStyle', 'fillEllipse', 'fillCircle', 'fillTriangle', 'fillRoundedRect', 'lineBetween', 'strokeEllipse'];
+  const drawObject = () => {
+    const view = { destroy: () => drawn.delete(view) };
+    for (const method of methods) view[method] = () => view;
+    drawn.add(view);
+    return view;
+  };
+  const scene = { add: { graphics: drawObject, sprite: drawObject }, events: { emit() {} } };
+  const ground = { isDry: () => true, blocked: () => false, clear: () => true, nearestDry: p => p, ...navigation };
+  return { treasure: new TreasureSystem(scene, ground), drawn };
+}
+
+test('the treasure catalog offers exactly two treasures of each rarity with unique IDs', () => {
+  assert.equal(new Set(TREASURES.map(item => item.id)).size, 6);
+  for (const rarity of ['rare', 'epic', 'legendary']) {
+    assert.equal(TREASURES.filter(item => item.rarity === rarity).length, 2);
+  }
+});
+
+test('Pocket Scarecrow diverts nearby regular foes for two seconds on a twelve-second cooldown', () => {
+  const { treasure } = setupTreasure();
+  const player = { x: 80, y: 0 }, origin = { x: 0, y: 0 };
+  const nearby = figurine({ x: 50, y: 0 });
+  treasure.equip('pocket-scarecrow');
+  treasure.dash(0, origin, { x: 1, y: 0 });
+  assert.deepEqual({ ...treasure.targetFor(nearby, player) }, origin);
+  assert.equal(treasure.targetFor(figurine(nearby.position, { elite: true }), player), player);
+  assert.equal(treasure.targetFor(figurine(nearby.position, { isBoss: true }), player), player);
+  treasure.update(2_000, 1, player, 12, [], () => {}, () => {});
+  assert.equal(treasure.targetFor(nearby, player), player);
+  treasure.dash(11_999, origin, { x: 1, y: 0 });
+  assert.equal(treasure.targetFor(nearby, player), player);
+  treasure.dash(12_000, origin, { x: 1, y: 0 });
+  assert.deepEqual({ ...treasure.targetFor(nearby, player) }, origin);
+});
+
+test('Honeycomb Jar requires returning to the hit location and cannot be farmed during its cooldown', () => {
+  const { treasure } = setupTreasure();
+  const location = { x: 0, y: 0 }, away = { x: 45, y: 0 };
+  const heals = [];
+  const visit = (now, position) => treasure.update(now, 1, position, 12, [], () => {}, heal => heals.push(heal));
+  treasure.equip('honeycomb-jar');
+  treasure.tookDamage(0, location);
+  visit(100, location);
+  assert.deepEqual(heals, []);
+  visit(200, away);
+  visit(300, location);
+  assert.deepEqual(heals, [8]);
+  treasure.tookDamage(19_999, location);
+  visit(20_000, away);
+  visit(20_500, location);
+  assert.deepEqual(heals, [8]);
+  treasure.tookDamage(21_000, location);
+  visit(21_500, away);
+  visit(22_000, location);
+  assert.deepEqual(heals, [8, 8]);
+});
+
+test('Traveling Marionette only charges from crystals while equipped and requires twelve for an echo', () => {
+  const run = new TreasureRun();
+  run.noteCrystals(30);
+  run.equip('traveling-marionette');
+  run.noteCrystals(11);
+  assert.equal(run.echoReady, false);
+  run.noteCrystals(5);
+  assert.equal(run.crystals, 12);
+  assert.equal(run.echoReady, true);
+  run.equip('honeycomb-jar');
+  assert.equal(run.echoReady, false);
+  run.equip('traveling-marionette');
+  assert.equal(run.crystals, 0);
+});
+
+test('Traveling Marionette echoes one real volley from the companion at half damage', () => {
+  const { scene, load } = loadTsWithPhaserMock();
+  const { WeaponSystem } = load('src/game/systems/WeaponSystem.ts');
+  for (const weaponId of ['spell', 'crossbow', 'boomerang', 'lantern']) {
+    const weapons = new WeaponSystem(scene);
+    const game = new GameManager(weaponId);
+    game.playerStats.projectileCount = 2;
+    const player = { x: 20, y: 60 }, companion = { x: 440, y: 70 };
+    const enemies = [{ isDead: false, position: { x: 240, y: 65 } }];
+    const projectiles = [];
+    assert.equal(weapons.update(100, player, game.playerStats, enemies, projectiles, undefined, companion), false);
+    assert.equal(weapons.update(500, player, game.playerStats, enemies, projectiles, undefined, companion), true);
+    assert.equal(projectiles.length, 4);
+    assert.ok(projectiles.slice(0, 2).every(shot => shot.source === 'weapon' && shot.position.x < 100));
+    assert.ok(projectiles.slice(2).every(shot => shot.source === 'traveling-marionette'
+      && shot.position.x > 350 && shot.damage === projectiles[0].damage / 2));
+    assert.equal(weapons.update(16, player, game.playerStats, enemies, projectiles, undefined, companion), false);
+    assert.equal(projectiles.length, 4);
+  }
+});
+
+test('Mothkeeper’s Pin places a reachable dry cache and can release it only once per run', () => {
+  const { treasure } = setupTreasure({ isDry: p => p.y > 10, clear: (_from, to) => to.x > 0 });
+  const start = { x: 0, y: 0 };
+  assert.equal(treasure.revealCache(start, start, 12), false);
+  treasure.equip('mothkeepers-pin');
+  assert.equal(treasure.revealCache(start, start, 12), true);
+  const cache = treasure.cachePosition;
+  assert.ok(cache.x > 0 && cache.y > 10);
+  assert.equal(treasure.update(0, 1, cache, 12, [], () => {}, () => {}), true);
+  assert.equal(treasure.update(1, 1, cache, 12, [], () => {}, () => {}), false);
+  treasure.equip('pocket-scarecrow');
+  treasure.equip('mothkeepers-pin');
+  assert.equal(treasure.revealCache(start, start, 12), false);
+});
+
+test('Borrowed Herd Banner sweeps one lane, damages a target once, and cleans up after its pass', () => {
+  const { treasure, drawn } = setupTreasure();
+  const origin = { x: 0, y: 0 }, direction = { x: 1, y: 0 };
+  const enemies = [figurine({ x: 180, y: 0 }), figurine({ x: 220, y: 100 }, { id: 2 })];
+  const hits = [];
+  const tick = now => treasure.update(now, 10, origin, 12, enemies,
+    (enemy, damage, source) => hits.push({ id: enemy.id, damage, source }), () => {});
+  treasure.equip('borrowed-herd-banner');
+  treasure.dash(0, origin, direction);
+  assert.equal(drawn.size, 4);
+  tick(310);
+  tick(500);
+  tick(830);
+  assert.deepEqual(hits, [{ id: 1, damage: 120, source: 'borrowed-herd-banner' }]);
+  assert.equal(drawn.size, 1);
+  treasure.dash(29_999, origin, direction);
+  assert.equal(drawn.size, 1);
+  treasure.dash(30_000, origin, direction);
+  assert.equal(drawn.size, 4);
+  treasure.destroy();
+  assert.equal(drawn.size, 0);
+});
+
+test('Autumn Hourglass finds a safe old position and stays spent after re-equipping', () => {
+  const { treasure } = setupTreasure({ isDry: p => p.x >= 0 });
+  treasure.equip('autumn-hourglass');
+  for (let now = 0; now <= 4_000; now += 250) {
+    treasure.update(now, 1, { x: now / 10, y: 0 }, 12, [], () => {}, () => {});
+  }
+  const enemy = figurine({ x: 100, y: 0 });
+  const landing = treasure.rewind(4_000, { x: 400, y: 0 }, 12, [enemy]);
+  assert.deepEqual({ ...landing }, { x: 125, y: 0 });
+  assert.equal(TREASURE_EFFECTS.hourglass.healthFraction, .25);
+  treasure.equip('pocket-scarecrow');
+  treasure.equip('autumn-hourglass');
+  assert.equal(treasure.rewind(4_001, { x: 400, y: 0 }, 12, []), undefined);
 });

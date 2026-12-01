@@ -506,6 +506,52 @@ test('version 2 saves convert stat ranks once and retain equipment, balances, an
   assert.deepEqual(reloaded.profile, market.profile);
 });
 
+test('the optional treasure journal preserves old wallets and recovers known entries', () => {
+  const legacy = {
+    version: 1, shopVersion: 2, gold: 42, rocks: 3, ranks: { 'trail-boots': 2 }, settledRuns: []
+  };
+  const { discoveredTreasures, ...prior } = fundedProfile(16);
+  for (const [profile, expectedRank] of [[legacy, 50], [{ ...prior, ranks: { 'trail-boots': 51 } }, 51]]) {
+    const market = new MarketProgress(memoryStorage(profile));
+    assert.equal(market.storageStatus, 'ready');
+    assert.equal(market.profile.gold, profile.gold);
+    assert.equal(market.profile.ranks['trail-boots'], expectedRank);
+    assert.deepEqual(market.profile.discoveredTreasures, []);
+  }
+
+  const repaired = parseMarketProfile(JSON.stringify({
+    ...legacy, discoveredTreasures: ['pocket-scarecrow', 'unknown', 'pocket-scarecrow', 2, 'autumn-hourglass']
+  }));
+  assert.equal(repaired.gold, 42);
+  assert.equal(repaired.rocks, 3);
+  assert.deepEqual(repaired.discoveredTreasures, ['pocket-scarecrow', 'autumn-hourglass']);
+});
+
+test('first sightings persist once and leave the wallet and preview independent', () => {
+  const storage = memoryStorage({ ...fundedProfile(20), rocks: 3 });
+  let writes = 0;
+  const trackedStorage = { ...storage, setItem: (key, value) => { writes++; storage.setItem(key, value); } };
+  const first = new MarketProgress(trackedStorage);
+  const stale = new MarketProgress(trackedStorage);
+  first.discoverTreasure('pocket-scarecrow');
+  stale.discoverTreasure('pocket-scarecrow');
+  assert.equal(writes, 1);
+  stale.discoverTreasure('mothkeepers-pin');
+  assert.equal(writes, 2);
+
+  const preview = new MarketProgress(null);
+  preview.discoverTreasure('autumn-hourglass');
+  assert.deepEqual(preview.profile.discoveredTreasures, ['autumn-hourglass']);
+
+  const reloaded = new MarketProgress(storage);
+  const snapshot = reloaded.profile;
+  assert.equal(snapshot.gold, 20);
+  assert.equal(snapshot.rocks, 3);
+  assert.deepEqual(snapshot.discoveredTreasures, ['pocket-scarecrow', 'mothkeepers-pin']);
+  snapshot.discoveredTreasures.push('autumn-hourglass');
+  assert.deepEqual(reloaded.profile.discoveredTreasures, ['pocket-scarecrow', 'mothkeepers-pin']);
+});
+
 test('cosmetics require ownership, equip per slot (aura + trail + buddy), persist, migrate legacy saves, and never change combat stats', () => {
   const storage = memoryStorage(fundedProfile(40)), market = new MarketProgress(storage);
   const base = marketBonuses(market.profile);

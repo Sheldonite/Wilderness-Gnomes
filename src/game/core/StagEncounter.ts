@@ -1,4 +1,5 @@
 import { STAG } from '../config/stagBoss';
+import type { StampedeLaneRead } from './RunEvents';
 import { BOSS_ENGAGE_DISTANCE } from './BossPursuit';
 import type { Vector2Like } from './types';
 import { distanceSq, normalize } from '../utils/math';
@@ -53,6 +54,8 @@ export class StagEncounter {
   private chargesLeft = 0;
   private closeMs = 0;
   private stampedeWaves = 0;
+  private herdAttacks: StampedeLaneRead[][] = [];
+  private dodgedHerdAtDefeat?: boolean;
   private attackIndex = 0;
   /** Enraged charges alternate honest and feinted, starting honest. */
   private feintNext = false;
@@ -69,6 +72,16 @@ export class StagEncounter {
   /** The attack he will use next time he finishes stalking. */
   get nextAttack(): StagAttack { return STAG.attackOrder[this.attackIndex % STAG.attackOrder.length]; }
   private healthFraction = 1;
+
+  get dodgedFullHerd(): boolean {
+    return this.dodgedHerdAtDefeat ?? this.herdAttacks.some(attack => attack.every(lane => lane() === 'dodged'));
+  }
+
+  trackHerdLanes(lanes: readonly StampedeLaneRead[]): void {
+    for (let i = 0; i + STAG.stampedeLanes <= lanes.length; i += STAG.stampedeLanes) {
+      this.herdAttacks.push(lanes.slice(i, i + STAG.stampedeLanes));
+    }
+  }
 
   update(deltaMs: number, boss: Vector2Like, player: Vector2Like, playerRadius: number, healthFraction: number, hit: StagHit): void {
     this.impacts = [];
@@ -230,6 +243,8 @@ export class StagEncounter {
   }
 
   defeat(): void {
+    this.dodgedHerdAtDefeat = this.dodgedFullHerd;
+    this.herdAttacks = [];
     this.defeated = true; this.lane = undefined; this.sweep = undefined; this.volleyAim = undefined; this.volley = undefined;
     this.impacts = []; this.chargeStep = { x: 0, y: 0 }; this.pendingStampedes = 0; this.feintAt = undefined;
   }

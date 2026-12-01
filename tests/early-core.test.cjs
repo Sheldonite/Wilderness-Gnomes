@@ -11,7 +11,7 @@ const ground = new SceneryNavigation(false);
 test('BALANCE reflects early enemy health, spawn pacing, and attack configs', () => {
   assert.equal(BALANCE.enemy.contactDamage, 11);
   assert.equal(BALANCE.enemy.health, 20);
-  assert.equal(BALANCE.enemy.damagePerLevel, 0.03);
+  assert.equal(BALANCE.enemy.damageHalfBonusLevels, 24);
   assert.equal(BALANCE.spawner.initialSpawnIntervalMs, 700);
   assert.equal(BALANCE.spawner.initialMaxEnemies, 70);
   assert.equal(BALANCE.spawner.batchFromMinute, 0);

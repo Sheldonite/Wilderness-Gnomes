@@ -9,6 +9,7 @@ import {
   type EquippedCosmetics,
   type MarketItemId
 } from '../config/marketItems';
+import { getTreasure, type TreasureId } from '../config/treasures';
 
 export type AnyWeaponId = WeaponId | 'boomerang' | 'lantern';
 
@@ -25,6 +26,7 @@ export interface MarketProfile {
   gold: number;
   rocks: number;
   collectedRocks: string[];
+  discoveredTreasures: TreasureId[];
   ranks: Partial<Record<MarketItemId, number>>;
   /** Persisted receipts prevent a game-over screen or page reload from paying twice. */
   settledRuns: string[];
@@ -69,6 +71,7 @@ export function emptyMarketProfile(): MarketProfile {
     gold: 0,
     rocks: 0,
     collectedRocks: [],
+    discoveredTreasures: [],
     ranks: grantedCharacterRanks(),
     settledRuns: []
   };
@@ -144,6 +147,16 @@ export function parseMarketProfile(serialized: string): MarketProfile | null {
     const collectedRocks = value.collectedRocks === undefined ? [] : value.collectedRocks;
     if (!Number.isSafeInteger(rocks) || (rocks as number) < 0 || !Array.isArray(collectedRocks) ||
       !collectedRocks.every(validRunId) || new Set(collectedRocks).size !== collectedRocks.length) return null;
+
+    // The optional journal can be recovered independently of wallet and equipment data.
+    const discoveredTreasures = new Set<TreasureId>();
+    if (Array.isArray(value.discoveredTreasures)) {
+      for (const id of value.discoveredTreasures) {
+        const treasure = typeof id === 'string' ? getTreasure(id) : undefined;
+        if (treasure) discoveredTreasures.add(treasure.id);
+      }
+    }
+
     return {
       version: 1,
       shopVersion: SHOP_VERSION,
@@ -152,6 +165,7 @@ export function parseMarketProfile(serialized: string): MarketProfile | null {
       gold: value.gold as number,
       rocks: rocks as number,
       collectedRocks: [...collectedRocks],
+      discoveredTreasures: [...discoveredTreasures],
       ranks,
       settledRuns: [...value.settledRuns]
     };

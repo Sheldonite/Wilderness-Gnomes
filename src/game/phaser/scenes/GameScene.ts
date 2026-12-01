@@ -31,6 +31,8 @@ import { CameraController } from '../camera/CameraController';
 import { CompanionSystem } from '../../systems/CompanionSystem';
 import { ChestSystem } from '../../systems/ChestSystem';
 import { RareRockSystem } from '../../systems/RareRockSystem';
+import { TreasureSystem } from '../../systems/TreasureSystem';
+import { getTreasure, TREASURE_EFFECTS, type TreasureId } from '../../config/treasures';
 import { BossPowerSystem } from '../../systems/BossPowerSystem';
 import { BossSchedule, type BossId } from '../../core/BossSchedule';
 import { BOSS_ABILITY_IDS } from '../../config/bossAbilities';
@@ -70,6 +72,10 @@ export class GameScene extends Phaser.Scene {
   private companionSystem!: CompanionSystem;
   private chestSystem!: ChestSystem;
   private rareRocks!: RareRockSystem;
+  private treasures!: TreasureSystem;
+  private foundTreasure?: TreasureId;
+  private readonly awardedLegendaries = new Set<TreasureId>();
+  private rewindProtectionUntil = 0;
   private bossPowers!: BossPowerSystem;
   private weaponSystem!: WeaponSystem;
   private upgradeSystem!: UpgradeSystem;
@@ -111,6 +117,9 @@ export class GameScene extends Phaser.Scene {
   private pausedDisplayed = false;
   private gameOverDisplayed = false;
   private readonly handleEscape = () => this.handleEscapePressed();
+  private readonly handleTreasureDash = (position: Vector2Like, direction: Vector2Like) => {
+    this.treasures.dash(this.gameManager.elapsedMs, position, direction);
+  };
   private readonly handleSpaceDash = (event: KeyboardEvent) => {
     if (event.code !== 'Space' || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     if (this.gameManager.state !== 'Playing' || this.debugSpriteSheetMenu?.isOpen) return;
@@ -149,6 +158,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(data: { characterId?: string; weaponId?: string; skipReview?: boolean }): void {
+    this.foundTreasure = undefined;
+    this.awardedLegendaries.clear();
+    this.rewindProtectionUntil = 0;
     this.levelUpDisplayed = false;
     this.pausedDisplayed = false;
     this.gameOverDisplayed = false;
@@ -183,12 +195,29 @@ export class GameScene extends Phaser.Scene {
     this.selectedWeaponId = getWeapon(reviewWeapon ?? data.weaponId ?? activeProfile.equippedWeapon).id;
     this.cosmetic = new CosmeticGlow(this);
     this.gameManager = new GameManager(this.selectedWeaponId, activeProfile, this.selectedCharacter.id, new BossSchedule(firstBoss));
+    this.scenerySystem = new ScenerySystem(this, this.practiceRun ? undefined : this.gameManager.runId);
+    this.treasures = new TreasureSystem(this, this.scenerySystem.navigation);
+    this.events.on('presentation:dash', this.handleTreasureDash);
     const rawDamagePlayer = this.gameManager.damagePlayer.bind(this.gameManager);
     this.gameManager.damagePlayer = (amount, source) => {
-      if (!this.finishingReviewRun && this.player?.isDashing) return;
+      if (!this.finishingReviewRun && (this.player?.isDashing || this.gameManager.elapsedMs < this.rewindProtectionUntil)) return;
+      const healthBefore = this.gameManager.playerStats.health;
       rawDamagePlayer(amount, source);
+      if (this.finishingReviewRun || !this.player || this.gameManager.playerStats.health >= healthBefore) return;
+      if (this.gameManager.state === 'GameOver') {
+        const landing = this.treasures.rewind(this.gameManager.elapsedMs, this.player.position, this.player.radius, this.enemies);
+        if (!landing) return;
+        const stats = this.gameManager.playerStats;
+        stats.health = stats.maxHealth * TREASURE_EFFECTS.hourglass.healthFraction;
+        this.rewindProtectionUntil = this.gameManager.elapsedMs + TREASURE_EFFECTS.hourglass.recoveryMs;
+        this.gameManager.state = 'Playing';
+        this.player.sprite.setPosition(landing.x, landing.y);
+        this.spawnFloatingNotice('Autumn Hourglass · Rewound', landing, '#ffd49b');
+        audioSystem.play('shrine');
+      } else {
+        this.treasures.tookDamage(this.gameManager.elapsedMs, this.player.position);
+      }
     };
-    this.scenerySystem = new ScenerySystem(this, this.practiceRun ? undefined : this.gameManager.runId);
     this.enemySpawner = new EnemySpawner(this, this.scenerySystem.navigation);
     this.companionSystem = new CompanionSystem(this, this.gameManager.playerStats, this.scenerySystem.navigation);
     this.weaponSystem = new WeaponSystem(this);
@@ -743,6 +772,7 @@ export class GameScene extends Phaser.Scene {
       snapshot.nextBossName = undefined;
     }
     this.uiManager.update({ ...snapshot, dashCooldownRatio: this.dashCooldownRatio });
+    this.updateTreasureHud();
     this.uiManager.setPauseButtonState(this.gameManager.state === 'Paused');
 
     this.setPresentationPaused(this.gameManager.state !== 'Playing' || Boolean(this.debugSpriteSheetMenu?.isOpen));
@@ -796,7 +826,30 @@ export class GameScene extends Phaser.Scene {
     const mainBossActive = activeBoss !== undefined && activeBoss !== 'chief';
     this.cameraController.update(this.player.position);
     this.rareRocks.update(deltaMs, this.player.position, !mainBossActive);
-    if (this.chestSystem.update(deltaMs, this.player.position, this.gameManager)) {
+    const openedCache = this.treasures.update(this.gameManager.elapsedMs, this.gameManager.level, this.player.position,
+      this.player.radius, this.enemies, this.combat.damage, amount => this.healFromTreasure(amount));
+    if (openedCache && this.gameManager.openChestUpgrade()) {
+      this.levelUpDisplayed = true;
+      this.setPresentationPaused(true);
+      this.uiManager.showTreasureCache(gold => {
+        if (gold) {
+          this.gameManager.bonusGold += TREASURE_EFFECTS.moth.gold;
+          this.spawnFloatingNotice(`+${TREASURE_EFFECTS.moth.gold} Gold`, this.player.position);
+        } else {
+          this.healFromTreasure(TREASURE_EFFECTS.moth.heal);
+        }
+        audioSystem.play('shrine');
+        this.levelUpDisplayed = false;
+        this.gameManager.resumeAfterUpgrade();
+      });
+      return;
+    }
+    if (this.chestSystem.update(deltaMs, this.player.position, this.gameManager, this.treasures.run.equipped)) {
+      const eliteChest = this.chestSystem.consumeCollectedEliteChest();
+      if (eliteChest && this.treasures.revealCache(eliteChest, this.player.position, this.player.radius)) {
+        this.spawnFloatingNotice('Mothkeeper’s Pin · Follow the moth', eliteChest, '#efcbff');
+      }
+      this.foundTreasure = this.chestSystem.consumeTreasure();
       this.setPresentationPaused(true);
       this.showLevelUpOnce();
       return;
@@ -835,14 +888,16 @@ export class GameScene extends Phaser.Scene {
     }
     if (this.gameManager.state !== 'Playing') return;
     this.updateManualAim();
-    this.weaponSystem.update(
+    const echoed = this.weaponSystem.update(
       deltaMs,
       this.player.position,
       this.gameManager.playerStats,
       this.enemies,
       this.projectiles,
-      this.isManualAim ? this.getManualAimWorldPoint() : undefined
+      this.isManualAim ? this.getManualAimWorldPoint() : undefined,
+      this.treasures.run.echoReady ? this.companionSystem.positions[0] : undefined
     );
+    if (echoed) this.treasures.run.crystals = 0;
     this.player.setAim(this.manualAimEnabled ? this.manualAimAngle : this.weaponSystem.aimAngle);
     if (this.weaponSystem.consumeShot()) this.player.kickArm();
     this.player.presentArm(deltaMs);
@@ -853,8 +908,9 @@ export class GameScene extends Phaser.Scene {
     this.abilities.update(deltaMs, this.player.position, this.enemies, this.xpOrbs, dealPlayerDamage);
     this.bossPowers.update(deltaMs, this.gameManager, this.player.position, this.enemies, dealPlayerDamage);
     for (const enemy of this.enemies) {
-      enemy.update(deltaMs, this.player.position, difficulty);
-      const throwVelocity = enemy.tryThrow(this.player.position);
+      const chase = this.treasures.targetFor(enemy, this.player.position);
+      enemy.update(deltaMs, chase, difficulty);
+      const throwVelocity = enemy.tryThrow(chase);
       if (throwVelocity) {
         this.acorns.push(new Acorn(this, enemy.position.x, enemy.position.y - 10, throwVelocity, { damage: enemy.acornDamage }));
       }
@@ -894,7 +950,9 @@ export class GameScene extends Phaser.Scene {
       this.acorns
     );
     if (this.gameManager.playerStats.health < healthBeforeCollision) this.notifyPlayerHit();
-    this.abilities.simulation.noteCollected(this.xpOrbs.filter(orb => orb.isCollected).length);
+    const collectedCrystals = this.xpOrbs.filter(orb => orb.isCollected).length;
+    this.abilities.simulation.noteCollected(collectedCrystals);
+    this.treasures.run.noteCrystals(collectedCrystals);
     if (this.abilities.simulation.pendingHeal > 0) {
       const stats = this.gameManager.playerStats;
       stats.health = Math.min(stats.maxHealth, stats.health + this.abilities.simulation.pendingHeal);
@@ -909,6 +967,7 @@ export class GameScene extends Phaser.Scene {
     subjects.push(...this.companionSystem.positions);
     subjects.push(...this.chestSystem.positions);
     subjects.push(...this.rareRocks.positions);
+    if (this.treasures.cachePosition) subjects.push(this.treasures.cachePosition);
     this.scenerySystem.update(deltaMs, subjects);
 
     this.cleanupCombatObjects();
@@ -918,6 +977,28 @@ export class GameScene extends Phaser.Scene {
         this.xpOrbs.push(new XPOrb(this, 1600 + Math.cos(i * 2.4) * (220 + i % 20 * 12), 1600 + Math.sin(i * 2.4) * (220 + i % 20 * 12), 8));
       }
     }
+  }
+
+  private healFromTreasure(amount: number): void {
+    const stats = this.gameManager.playerStats;
+    const before = stats.health;
+    stats.health = Math.min(stats.maxHealth, before + amount);
+    if (stats.health > before) this.spawnFloatingNotice(`+${Math.ceil(stats.health - before)} HP`, this.player.position);
+  }
+
+  private updateTreasureHud(): void {
+    const active = this.treasures.run.equipped && getTreasure(this.treasures.run.equipped);
+    const boss = this.gameManager.bossSchedule.activeBoss;
+    let challenge = '';
+    if (boss === 'stag' && !this.awardedLegendaries.has('borrowed-herd-banner')) {
+      challenge = this.stag.legendaryChallengeComplete ? 'Herd dodged · Defeat Wonky'
+        : 'Treasure challenge · Dodge a full herd charge';
+    } else if (boss === 'buzzard' && !this.awardedLegendaries.has('autumn-hourglass')) {
+      challenge = this.buzzard.legendaryChallengeComplete ? 'Dives dodged · Defeat King Frankie'
+        : `Treasure challenge · Dodge dives ${this.buzzard.legendaryChallengeProgress}/2`;
+    }
+    const detail = [this.treasures.status(this.gameManager.elapsedMs), active ? challenge : ''].filter(Boolean).join(' · ');
+    this.uiManager.setTreasureStatus(active ? active.name : challenge, detail);
   }
 
   /** Living Bark: the last leaf falling throws every nearby foe back and roots them. */
@@ -949,13 +1030,17 @@ export class GameScene extends Phaser.Scene {
     if (bossId) {
       this.bossSystem(bossId).defeated();
       if (schedule.defeat(bossId, this.gameManager.elapsedMs)) {
+        const candidate = bossId === 'stag' && this.stag.legendaryChallengeComplete ? 'borrowed-herd-banner'
+          : bossId === 'buzzard' && this.buzzard.legendaryChallengeComplete ? 'autumn-hourglass' : undefined;
+        const treasure = candidate && !this.awardedLegendaries.has(candidate) ? candidate : undefined;
+        if (treasure) this.awardedLegendaries.add(treasure);
         if (bossId === 'chief') {
           this.chestSystem.dropChest(enemy.position);
           this.gameManager.bonusGold += 3;
         } else if (this.upgradeSystem.getBossChoices(this.gameManager.playerStats).length > 0) {
-          this.chestSystem.dropBoss(enemy.position);
+          this.chestSystem.dropBoss(enemy.position, treasure);
         } else {
-          this.chestSystem.dropChest(enemy.position);
+          this.chestSystem.dropChest(enemy.position, undefined, treasure);
         }
         if (bossId === 'king' && schedule.storyFinished && !this.gameManager.victorious) {
           this.gameManager.victorious = true;
@@ -966,7 +1051,7 @@ export class GameScene extends Phaser.Scene {
       audioSystem.play('boss-defeat');
     }
     const creature = enemy instanceof EnemyController ? enemy : undefined;
-    if (creature?.elite) this.chestSystem.dropChest(enemy.position);
+    if (creature?.elite) this.chestSystem.dropChest(enemy.position, creature.featuredChestCarrier ? 'featured-hedgehog' : 'elite');
     if (bossId || creature?.elite || this.xpOrbs.length < BALANCE.xp.maxOrbs) {
       const xp = bossId === 'siltbeak' ? SILTBEAK.xp : bossId === 'king' ? KING.xp : bossId === 'buzzard' ? BUZZARD.xp
         : bossId === 'stag' ? STAG.xp : bossId === 'oven' ? OVEN.xp : bossId === 'chief' ? SQUIRREL_CHIEF.xp
@@ -994,6 +1079,11 @@ export class GameScene extends Phaser.Scene {
       if (acorn.damageSource === 'boss-direct') acorn.isDead = true;
     }
     this.bossSystem(next.id).spawnEncounter(this.player.position, this.enemies, next.healthMultiplier);
+    if (next.id === 'stag' && !this.awardedLegendaries.has('borrowed-herd-banner')) {
+      this.runEvents.announce('Legendary challenge: dodge a full herd charge, then defeat Wonky');
+    } else if (next.id === 'buzzard' && !this.awardedLegendaries.has('autumn-hourglass')) {
+      this.runEvents.announce('Legendary challenge: dodge two dives, then defeat King Frankie');
+    }
     this.syncBattleMusic();
   }
 
@@ -1021,8 +1111,10 @@ export class GameScene extends Phaser.Scene {
 
   /** Apply a boss hit and knockback in world space. */
   private knockPlayer(damage: number, push: Vector2Like, distance: number): void {
-    if (this.player.isDashing) return;
+    if (this.player.isDashing || this.gameManager.elapsedMs < this.rewindProtectionUntil) return;
+    const rewindReady = this.treasures.run.rewindReady;
     this.gameManager.damagePlayer(damage, 'boss-direct');
+    if (rewindReady && !this.treasures.run.rewindReady) return;
     const { x, y } = this.player.position;
     this.player.sprite.setPosition(x + push.x * distance, y + push.y * distance);
   }
@@ -1060,6 +1152,18 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.levelUpDisplayed = true;
+    if (this.foundTreasure) {
+      const found = this.foundTreasure;
+      this.foundTreasure = undefined;
+      if (!this.practiceRun) marketProgress.discoverTreasure(found);
+      this.uiManager.showTreasureChoice(found, this.treasures.run.equipped, equip => {
+        if (equip) this.treasures.equip(found);
+        audioSystem.play(equip ? 'upgrade-pick' : 'ui-click');
+        this.levelUpDisplayed = false;
+        this.showLevelUpOnce();
+      });
+      return;
+    }
     const bossReward = this.gameManager.upgradeSource === 'boss';
     const bossChoices = bossReward ? this.upgradeSystem.getBossChoices(this.gameManager.playerStats) : [];
     const useBossChoices = bossReward && bossChoices.length > 0;
@@ -1433,6 +1537,7 @@ export class GameScene extends Phaser.Scene {
     for (const rock of this.rareRocks.positions) {
       targets.push({ x: rock.x, y: rock.y, kind: 'rock' });
     }
+    if (this.treasures.cachePosition) targets.push({ ...this.treasures.cachePosition, kind: 'chest' });
     for (const enemy of this.enemies) {
       if (enemy.isDead || (!enemy.elite && !enemy.isBoss)) continue;
       targets.push({ ...enemy.position, kind: enemy.isBoss ? 'boss' : 'elite' });
@@ -1464,6 +1569,7 @@ export class GameScene extends Phaser.Scene {
     window.removeEventListener('keydown', this.handleSpaceDash);
     this.input.keyboard?.off('keydown-F10', this.finishReviewRun);
     this.input.off('pointerdown', this.handlePointerDown);
+    this.events.off('presentation:dash', this.handleTreasureDash);
     for (const notice of this.floatingNotices) {
       notice.text.destroy();
     }
@@ -1473,6 +1579,7 @@ export class GameScene extends Phaser.Scene {
     this.companionSystem?.destroy();
     this.chestSystem?.destroy();
     this.rareRocks?.destroy();
+    this.treasures?.destroy();
     this.bossPowers?.destroy();
     this.abilities?.destroy();
     this.squirrelChief?.destroy();

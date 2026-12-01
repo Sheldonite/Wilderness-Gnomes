@@ -79,6 +79,7 @@ test('a dive locks a shadow lane through the player, hits once, then he lands an
   const blows = [];
   const end = runDive(fight, boss, player, 1, (d, push, k) => blows.push({ d, push, k }));
   assert.equal(blows.length, 1); assert.equal(blows[0].d, BUZZARD.diveDamage); assert.equal(blows[0].k, BUZZARD.diveKnockback);
+  assert.equal(fight.dodgedDiveCount, 0);
   assert.ok(Math.abs(end.x - (player.x + BUZZARD.diveOvershoot)) < 1e-6, 'dives past the player without a boundary');
   assert.deepEqual(fight.flyTarget, end, 'the final dive step also defines the landing');
   assert.equal(fight.phase, 'perched');
@@ -94,6 +95,8 @@ test('a player who steps out of the lane is missed', () => {
   let taken = 0;
   runDive(fight, boss, { x: 0, y: 120 }, 1, d => taken += d);
   assert.equal(taken, 0);
+  assert.equal(fight.dodgedDiveCount, 1);
+  assert.equal(fight.diveChallengeComplete, false);
 });
 
 test('enraged, he dives twice before landing', () => {
@@ -107,6 +110,25 @@ test('enraged, he dives twice before landing', () => {
   fight.update(BUZZARD.enragedDiveWindupMs, pos, player, 18, .3, quiet);
   pos = runDive(fight, pos, player, .3);
   assert.equal(fight.phase, 'perched');
+});
+
+test('King Frankie credits each completed clean dive in an enraged pair', () => {
+  const health = .3;
+  const boss = { x: -300, y: 0 }, aim = { x: 0, y: 0 }, dodge = { x: 0, y: 120 };
+  const fight = circling(health);
+  fight.update(BUZZARD.enragedCircleMs, boss, aim, 18, health, quiet);
+  fight.update(BUZZARD.enragedDiveWindupMs, boss, dodge, 18, health, quiet);
+  assert.equal(fight.dodgedDiveCount, 0, 'leaving the lane before the dive ends earns no credit yet');
+  const pos = runDive(fight, boss, dodge, health, () => assert.fail('first dive hit'));
+  assert.equal(fight.dodgedDiveCount, 1);
+  fight.update(BUZZARD.diveGapMs, pos, aim, 18, health, quiet);
+  fight.update(BUZZARD.enragedDiveWindupMs, pos, dodge, 18, health, quiet);
+  assert.equal(fight.diveChallengeComplete, false);
+  runDive(fight, pos, dodge, health, () => assert.fail('second dive hit'));
+  assert.equal(fight.dodgedDiveCount, 2);
+  fight.defeat();
+  assert.equal(fight.diveChallengeComplete, true);
+  assert.equal(new BuzzardEncounter().dodgedDiveCount, 0);
 });
 
 test('the feather volley fans out along its locked aim; enraged it is wider', () => {

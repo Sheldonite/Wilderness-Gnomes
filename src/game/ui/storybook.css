@@ -319,6 +319,25 @@ button:focus-visible{outline:2px dashed var(--gold);outline-offset:5px}
 #ui-root .combo-pill svg{color:#ffbe55}
 #ui-root .combo-pill .pill-progress{background:linear-gradient(90deg,#ff8c3a,#ffd466)}
 #ui-root .combo-pill.is-hot{border-color:#ffbe55;box-shadow:var(--panel-shadow),0 0 10px #ff9d3b44}
+#ui-root .treasure-pill{max-width:100%;white-space:normal;border-color:#c497d2;color:#f1d9fb}
+#ui-root .treasure-pill svg{color:#e1b4ed}
+#ui-root .treasure-pill small{color:#f1e2c0}
+
+/* Woodland treasure offer and cache. */
+.storybook-panel.treasure-panel{width:min(100%,640px);max-height:100%;overflow:auto}
+.treasure-offers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;margin:4px 0 16px;text-align:left}
+.treasure-offer{
+  --treasure-edge:#678a70;--treasure-ink:#365f42;
+  padding:12px 14px;border:1px solid var(--treasure-edge);border-left-width:4px;border-radius:6px;background:#fff8e3b5
+}
+.treasure-offer.rarity-epic{--treasure-edge:#9476a7;--treasure-ink:#674780}
+.treasure-offer.rarity-legendary{--treasure-edge:#b38737;--treasure-ink:#835518}
+.treasure-offer .treasure-offer-rarity{margin:0 0 4px;color:var(--treasure-ink);font:700 12px var(--display);text-transform:capitalize}
+.treasure-offer h3{margin:0 0 5px;color:var(--ink);font:700 19px var(--display)}
+.treasure-offer p{margin:0;color:var(--ink-soft);font-size:14px;line-height:1.4}
+.treasure-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 16px}
+.treasure-actions button{min-height:44px}
+
 /* post-run damage breakdown */
 .gameover-panel:has(.damage-breakdown){max-width:640px;padding:28px 36px 24px}
 .gameover-panel:has(.damage-breakdown) .result-stats{padding:14px 0;margin:4px 0 14px}

@@ -109,7 +109,7 @@ export class PlayerController {
     this.dashRemainingMs = WOODLAND_DASH.durationMs;
     this.dashCooldownMs = WOODLAND_DASH.cooldownMs;
     this.dashTrailMs = 0;
-    this.scene.events.emit('presentation:dash', this.position);
+    this.scene.events.emit('presentation:dash', this.position, this.dashDirection);
     this.scene.events.emit('audio:play', 'dash');
     return true;
   }

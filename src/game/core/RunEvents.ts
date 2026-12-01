@@ -3,6 +3,7 @@ import type { Vector2Like } from './types';
 
 export type RunEvent = { kind: 'elite' } | { kind: 'ring'; count: number } | { kind: 'stampede'; lanes: number };
 export interface StampedeLane { from: Vector2Like; direction: Vector2Like; length: number }
+export type StampedeLaneRead = () => 'pending' | 'dodged' | 'hit' | 'unavailable';
 
 export interface ShrineReward {
   heal: number;

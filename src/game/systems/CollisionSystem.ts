@@ -58,11 +58,10 @@ export class CollisionSystem {
         continue;
       }
 
-      if (distanceSq(player.position, enemy.position) > (player.radius + enemy.radius) ** 2) {
-        continue;
-      }
-
-      if (timeMs - enemy.lastContactDamageAt >= BALANCE.enemy.contactDamageCooldownMs) {
+      const contact = distanceSq(player.position, enemy.position) <= (player.radius + enemy.radius) ** 2
+        && timeMs - enemy.lastContactDamageAt >= BALANCE.enemy.contactDamageCooldownMs;
+      if (enemy.stampedeLaneActive) enemy.resolveStampedeContact(contact);
+      if (contact) {
         enemy.lastContactDamageAt = timeMs;
         gameManager.damagePlayer(enemy.contactDamage, enemy.isBoss ? 'boss-contact' : 'contact');
         if (gameManager.state !== 'Playing') return;

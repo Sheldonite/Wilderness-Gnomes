@@ -5,6 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
 const { BALANCE } = require('../artifacts/ability-tests/game/config/balance.js');
+const { enemyDamageMultiplier, scaledEnemyHealth } = require('../artifacts/ability-tests/game/core/EnemyScaling.js');
 const { SceneryNavigation } = require('../artifacts/ability-tests/game/core/SceneryNavigation.js');
 
 // Run the real spawner and controller, replacing only Phaser's rendering and RNG.
@@ -90,10 +91,10 @@ test('the normal spawn pipeline unlocks armadillos at level 20 and initializes w
   const enemy = run.enemies[run.spawnBatch(0)];
   assert.equal(enemy.variant, 'armadillo');
   assert.equal(enemy.sprite.texture.key, 'enemy-armadillo');
-  assert.equal(enemy.maxHealth, BALANCE.armadillo.health + 19 * BALANCE.enemy.healthPerLevel);
+  assert.equal(enemy.maxHealth, scaledEnemyHealth(BALANCE.armadillo.health, 20, 0));
   assert.equal(enemy.health, enemy.maxHealth);
   assert.equal(enemy.radius, BALANCE.armadillo.radius);
-  const level20Scale = 1 + (20 - 1) * BALANCE.enemy.damagePerLevel;
+  const level20Scale = enemyDamageMultiplier(20);
   assert.equal(enemy.contactDamage, Math.round(BALANCE.armadillo.walkDamage * level20Scale));
   assertOutside(enemy, run.camera.worldView);
   const start = enemy.position;
@@ -163,13 +164,13 @@ test('creature health and damage grow with the player level when they spawn', ()
   const stronger = new EnemyController(scene, 100, 100, 0, undefined, undefined, 'brown', 10);
   assert.equal(fresh.maxHealth, BALANCE.enemy.health);
   assert.equal(fresh.contactDamage, BALANCE.enemy.contactDamage);
-  assert.equal(stronger.maxHealth, fresh.maxHealth + 9 * BALANCE.enemy.healthPerLevel);
+  assert.equal(stronger.maxHealth, scaledEnemyHealth(BALANCE.enemy.health, 10, 0));
   assert.equal(stronger.health, stronger.maxHealth);
-  assert.equal(stronger.contactDamage, Math.round(fresh.contactDamage * (1 + 9 * BALANCE.enemy.damagePerLevel)));
+  assert.equal(stronger.contactDamage, Math.round(fresh.contactDamage * enemyDamageMultiplier(10)));
 
   const highLevel = new EnemyController(scene, 100, 100, 0, undefined, undefined, 'brown', 100);
   assert.ok(highLevel.maxHealth > stronger.maxHealth);
-  assert.equal(highLevel.contactDamage, Math.round(fresh.contactDamage * (1 + BALANCE.enemy.maxDamageBonus)));
+  assert.equal(highLevel.contactDamage, Math.round(fresh.contactDamage * enemyDamageMultiplier(100)));
 });
 
 test('the run clock adds health and speed up to the speed cap', () => {
@@ -198,7 +199,7 @@ test('sturdier creatures and elites are worth more crystals; elites are tougher 
   assert.equal(elite.maxHealth, healthBeforePromotion * BALANCE.elite.healthMultiplier, 'promoting twice changes nothing');
   assert.equal(elite.health, elite.maxHealth);
   assert.equal(elite.xpValue, BALANCE.enemyXp.doe * BALANCE.elite.xpMultiplier);
-  assert.equal(elite.contactDamage, Math.round(BALANCE.deer.doe.contactDamage * (1 + 9 * BALANCE.enemy.damagePerLevel) * BALANCE.elite.damageMultiplier));
+  assert.equal(elite.contactDamage, Math.round(BALANCE.deer.doe.contactDamage * enemyDamageMultiplier(10) * BALANCE.elite.damageMultiplier));
 });
 
 test('acorn throwers scale projectile damage with level and elite status', () => {
@@ -209,7 +210,7 @@ test('acorn throwers scale projectile damage with level and elite status', () =>
   run.update();
   const thrower = run.enemies[0];
   assert.equal(thrower.variant, 'grey');
-  const scaledDamage = levelOne.acornDamage * (1 + 11 * BALANCE.enemy.damagePerLevel);
+  const scaledDamage = levelOne.acornDamage * enemyDamageMultiplier(12);
   assert.equal(thrower.acornDamage, Math.round(scaledDamage));
   thrower.makeElite();
   assert.equal(thrower.acornDamage, Math.round(scaledDamage * BALANCE.elite.damageMultiplier));
@@ -233,12 +234,12 @@ test('after King Frankie, the spawner sends buzzards that fly, swoop harder, and
   const run = harness({ level: BALANCE.buzzard.unlockLevel, roll: 0 });
   run.update();
   const bird = run.enemies[0];
-  const levelScale = 1 + (BALANCE.buzzard.unlockLevel - 1) * BALANCE.enemy.damagePerLevel;
+  const levelScale = enemyDamageMultiplier(BALANCE.buzzard.unlockLevel);
   const expectedContact = Math.round(BALANCE.buzzard.contactDamage * levelScale);
   const expectedSwoop = Math.round(BALANCE.buzzard.swoopDamage * levelScale);
   assert.equal(bird.variant, 'buzzard');
   assert.equal(bird.sprite.texture.key, 'companion-frankie');
-  assert.equal(bird.health, BALANCE.buzzard.health + (BALANCE.buzzard.unlockLevel - 1) * BALANCE.enemy.healthPerLevel);
+  assert.equal(bird.health, scaledEnemyHealth(BALANCE.buzzard.health, BALANCE.buzzard.unlockLevel, 0));
   assert.equal(bird.xpValue, BALANCE.enemyXp.buzzard);
   assert.equal(bird.contactDamage, expectedContact);
   assert.equal(bird.sprite.tint, BALANCE.buzzard.tint);

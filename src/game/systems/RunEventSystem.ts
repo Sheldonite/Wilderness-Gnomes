@@ -2,7 +2,7 @@ import type Phaser from 'phaser';
 import { BALANCE } from '../config/balance';
 import { reducedMotion } from '../config/presentation';
 import type { ChestCarrier } from '../core/ChestDrops';
-import { RunEvents, WOODLAND_SHRINE_REWARD, ringPositions, stampedeLane, stampedeStarts, type RunEvent, type ShrineReward, type StampedeLane } from '../core/RunEvents';
+import { RunEvents, WOODLAND_SHRINE_REWARD, ringPositions, stampedeLane, stampedeStarts, type RunEvent, type ShrineReward, type StampedeLane, type StampedeLaneRead } from '../core/RunEvents';
 import type { SceneryNavigation } from '../core/SceneryNavigation';
 import { rollSpawnVariant } from '../core/SquirrelBehavior';
 import type { Vector2Like } from '../core/types';
@@ -10,7 +10,7 @@ import { EnemyController, type EnemyVariant } from '../entities/EnemyController'
 import { distanceSq } from '../utils/math';
 import type { EnemySpawner } from './EnemySpawner';
 
-interface PendingStampede { lane: StampedeLane; warnMs: number; count: number; variants: EnemyVariant[] }
+interface PendingStampede { lane: StampedeLane; warnMs: number; count: number; variants: EnemyVariant[]; runners?: EnemyController[] }
 export interface WoodlandShrine { position: Vector2Like; spawnedAtMs: number; collected: boolean }
 
 const VARIANT_NAMES: Record<EnemyVariant, string> = {
@@ -142,6 +142,7 @@ export class RunEventSystem {
       if (!spot) return false;
       const enemy = new EnemyController(this.scene, spot.x, spot.y, minutes, this.navigation, undefined, 'hedgehog', level);
       enemy.makeElite();
+      enemy.featuredChestCarrier = true;
       enemy.root(HEDGEHOG_ARRIVAL_MS);
       enemies.push(enemy);
       this.featuredArrival = { enemy, remainingMs: HEDGEHOG_ARRIVAL_MS };
@@ -191,22 +192,32 @@ export class RunEventSystem {
     }
   }
 
-  /** Telegraph `lanes` stampedes crossing near `center`, then release `count` deer down each. */
-  launchStampede(center: Vector2Like, lanes: number, count: number, level: number): void {
+  /** Telegraph lanes, then release the deer and expose each lane's outcome once its runners resolve. */
+  launchStampede(center: Vector2Like, lanes: number, count: number, level: number): StampedeLaneRead[] {
     const e = BALANCE.events;
     const first = Math.random() * Math.PI * 2;
+    const reads: StampedeLaneRead[] = [];
     for (let i = 0; i < lanes; i++) {
       // Later lanes cross the first at a wide angle so there is always somewhere safe to stand.
       const angle = first + i * (Math.PI / 2 + (Math.random() - .5) * .6);
       const through = { x: center.x + (Math.random() - .5) * 160, y: center.y + (Math.random() - .5) * 160 };
       const variants = Array.from({ length: count }, (): EnemyVariant =>
         level >= BALANCE.deer.unlockLevel && Math.random() >= .4 ? 'doe' : 'fawn');
-      this.pending.push({ lane: stampedeLane(through, angle, e.stampedeLength), warnMs: e.stampedeWarnMs + i * 250, count, variants });
+      const pending: PendingStampede = { lane: stampedeLane(through, angle, e.stampedeLength), warnMs: e.stampedeWarnMs + i * 250, count, variants };
+      this.pending.push(pending);
+      reads.push(() => {
+        const runners = pending.runners;
+        if (!runners || runners.some(deer => !deer.isDead && deer.stampedeLaneActive)) return 'pending';
+        if (!runners.length) return 'unavailable';
+        return runners.some(deer => deer.stampedeHitPlayer) ? 'hit' : 'dodged';
+      });
     }
+    return reads;
   }
 
   private spawnRunners(p: PendingStampede, level: number, minutes: number, enemies: EnemyController[]): void {
     const e = BALANCE.events;
+    const runners: EnemyController[] = [];
     stampedeStarts(p.lane, p.count, e.stampedeSpacing).forEach((start, i) => {
       if (enemies.length >= BALANCE.spawner.maxEnemiesCap + e.capAllowance) return;
       const spot = this.navigation.nearest(this.navigation.constrain(start, 30), 30);
@@ -214,7 +225,9 @@ export class RunEventSystem {
       const deer = new EnemyController(this.scene, spot.x, spot.y, minutes, this.navigation, undefined, p.variants[i], level);
       deer.stampede(p.lane.direction, p.lane.length + i * e.stampedeSpacing, e.stampedeSpeed);
       enemies.push(deer);
+      runners.push(deer);
     });
+    p.runners = runners;
   }
 
   private spawnRing(count: number, variant: EnemyVariant, minutes: number, player: Vector2Like, enemies: EnemyController[], level = 1): void {
