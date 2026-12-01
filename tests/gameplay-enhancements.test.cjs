@@ -452,7 +452,7 @@ test('enemy contact and projectile damage scale after continuing from the victor
   game.resume();
   assertHitDamage(game, 2, false, false);
   game.update(BOSS_WAIT_MS);
-  assert.equal(schedule.startDue(game.elapsedMs)?.id, 'oven');
+  assert.equal(schedule.startDue(game.elapsedMs)?.id, 'siltbeak');
   for (const isBoss of [false, true]) {
     assertHitDamage(game, isBoss ? 3 : 2, isBoss, false);
     assertHitDamage(game, isBoss ? 3 : 2, isBoss, true);
@@ -818,6 +818,17 @@ test('timed Encore bosses keep a full countdown after each defeat and increase i
     assert.equal(schedule.defeat(id, elapsedMs), true);
   }
   assert.equal(schedule.storyFinished, true);
+  assert.equal(schedule.upcoming(elapsedMs + BOSS_WAIT_MS), undefined);
+  elapsedMs += 4_000; // Active time during the victory celebration, before Keep wandering.
+  schedule.startEncore(elapsedMs);
+  assert.equal(schedule.upcoming(elapsedMs).id, 'siltbeak');
+  assert.equal(schedule.upcoming(elapsedMs).healthMultiplier, 1);
+  schedule.startEncore(elapsedMs + 1_000);
+  assert.equal(schedule.startDue(elapsedMs + BOSS_WAIT_MS - 1), undefined);
+  elapsedMs += BOSS_WAIT_MS;
+  assert.equal(schedule.startDue(elapsedMs)?.id, 'siltbeak');
+  assert.equal(schedule.defeat('siltbeak', elapsedMs), true);
+
   assert.equal(schedule.startDue(elapsedMs + BOSS_WAIT_MS - 1), undefined);
   elapsedMs += BOSS_WAIT_MS;
   const first = schedule.startDue(elapsedMs);

@@ -352,9 +352,14 @@ export class GameManager {
     }
   }
 
+  get victoryChoicePending(): boolean { return this.state === 'Paused' && this.encoreState === 'offered'; }
+
   resume(): void {
     if (this.state === 'Paused') {
-      if (this.encoreState === 'offered') this.encoreState = 'active';
+      if (this.encoreState === 'offered') {
+        this.bossSchedule.startEncore(this.elapsedMs);
+        this.encoreState = 'active';
+      }
       this.state = 'Playing';
     }
   }

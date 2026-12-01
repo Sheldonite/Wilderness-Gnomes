@@ -3,18 +3,21 @@ import { OVEN } from '../config/ovenBoss';
 import { STAG } from '../config/stagBoss';
 import { BUZZARD } from '../config/buzzardBoss';
 import { KING } from '../config/kingBoss';
+import { SILTBEAK } from '../config/siltbeakBoss';
 
 export const BOSS_WAIT_MS = 60_000;
 const ENCORE_ORDER = ['oven', 'stag', 'buzzard', 'king'] as const;
-const BOSS_ORDER = ['chief', ...ENCORE_ORDER] as const;
-export type BossId = typeof BOSS_ORDER[number];
+const STORY_ORDER = ['chief', ...ENCORE_ORDER] as const;
+const FIRST_PASS_ORDER = [...STORY_ORDER, 'siltbeak'] as const;
+export type BossId = typeof FIRST_PASS_ORDER[number];
 
 const BOSS_NAMES: Record<BossId, string> = {
   chief: SQUIRREL_CHIEF.name,
   oven: OVEN.name,
   stag: STAG.name,
   buzzard: BUZZARD.name,
-  king: KING.name
+  king: KING.name,
+  siltbeak: SILTBEAK.name
 };
 
 export interface UpcomingBoss {
@@ -34,22 +37,30 @@ export class BossSchedule {
   private nextIndex: number;
   private dueAtMs = BOSS_WAIT_MS;
   private active?: BossId;
+  private encoreStarted: boolean;
 
   constructor(firstBoss: BossId = 'chief') {
-    this.nextIndex = BOSS_ORDER.indexOf(firstBoss);
+    this.nextIndex = FIRST_PASS_ORDER.indexOf(firstBoss);
+    this.encoreStarted = firstBoss === 'siltbeak';
   }
 
   get activeBoss(): BossId | undefined { return this.active; }
-  get storyFinished(): boolean { return this.nextIndex >= BOSS_ORDER.length; }
+  get storyFinished(): boolean { return this.nextIndex >= STORY_ORDER.length; }
+
+  startEncore(elapsedMs: number): void {
+    if (!this.storyFinished || this.encoreStarted) return;
+    this.encoreStarted = true;
+    this.dueAtMs = elapsedMs + BOSS_WAIT_MS;
+  }
 
   upcoming(elapsedMs: number): UpcomingBoss | undefined {
-    if (this.active) return;
+    if (this.active || (this.storyFinished && !this.encoreStarted)) return;
     const remainingMs = Math.max(0, this.dueAtMs - elapsedMs);
-    if (!this.storyFinished) {
-      const id = BOSS_ORDER[this.nextIndex];
+    if (this.nextIndex < FIRST_PASS_ORDER.length) {
+      const id = FIRST_PASS_ORDER[this.nextIndex];
       return { id, name: BOSS_NAMES[id], remainingMs, healthMultiplier: 1 };
     }
-    const encoreIndex = this.nextIndex - BOSS_ORDER.length;
+    const encoreIndex = this.nextIndex - FIRST_PASS_ORDER.length;
     const id = ENCORE_ORDER[encoreIndex % ENCORE_ORDER.length];
     return { id, name: `${BOSS_NAMES[id]} (Encore ${encoreIndex + 1})`, remainingMs, healthMultiplier: 1 + 0.45 * encoreIndex };
   }

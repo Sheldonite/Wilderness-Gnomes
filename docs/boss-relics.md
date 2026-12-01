@@ -2,7 +2,7 @@
 
 The Squirrel Chief arrives after 60 seconds of active gameplay. Each defeat starts a fresh 60-second countdown for the next boss in the sequence. Level-ups and chest collection continue during fights. See [Bosses and pacing](bosses-and-pacing.md).
 
-The Squirrel Chief drops an ordinary chest. The Oven, Wonky, King Frankie, King Rumbles, and their Encores drop a purple-and-gold relic chest on nearby dry land while relic upgrades are available. Each relic chest grants one choice from the exclusive abilities or ranks. These rewards are separate from the ordinary chest rolls.
+The Squirrel Chief drops an ordinary chest. The Oven, Wonky, King Frankie, King Rumbles, Siltbeak, and the Encore bosses drop a purple-and-gold relic chest on nearby dry land while relic upgrades are available. Each relic chest grants one choice from the exclusive abilities or ranks. These rewards are separate from the ordinary chest rolls.
 
 | Relic | Rank 1 | Rank 2 | Rank 3 |
 | --- | --- | --- | --- |

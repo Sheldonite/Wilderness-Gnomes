@@ -244,7 +244,8 @@ test('battle music follows each living scheduled boss and returns to the woods o
     '../../config/ovenBoss': { OVEN: { xp: 1 } },
     '../../config/stagBoss': { STAG: { xp: 1 } },
     '../../config/buzzardBoss': { BUZZARD: { xp: 1 } },
-    '../../config/kingBoss': { KING: { xp: 1 } }
+    '../../config/kingBoss': { KING: { xp: 1 } },
+    '../../config/siltbeakBoss': { SILTBEAK: { xp: 500 } }
   };
   const exports = {};
   vm.runInNewContext(code, { exports, require: id => dependencies[id] ?? {} });
@@ -256,7 +257,9 @@ test('battle music follows each living scheduled boss and returns to the woods o
   scene.abilities = { simulation: { noteKill() {} } };
   scene.chestSystem = { dropChest() {} };
   scene.upgradeSystem = { getBossChoices: () => [] };
-  const encounters = { chief: 'squirrelChief', oven: 'oven', stag: 'stag', buzzard: 'buzzard', king: 'king' };
+  let keepWandering;
+  scene.uiManager = { showVictory(continueRun) { keepWandering = continueRun; }, hideOverlay() {} };
+  const encounters = { chief: 'squirrelChief', oven: 'oven', stag: 'stag', buzzard: 'buzzard', king: 'king', siltbeak: 'siltbeak' };
   for (const system of Object.values(encounters)) {
     scene[system] = {
       spawnEncounter(position, enemies) {
@@ -284,6 +287,15 @@ test('battle music follows each living scheduled boss and returns to the woods o
     assert.deepEqual(requests.at(-1), ['woods'], 'a stale scheduled boss ID does not play its theme');
     scene.killEnemy(boss);
     assert.deepEqual(requests.at(-1), ['woods']);
+    if (id === 'king') {
+      assert.equal(scene.gameManager.victorious, true);
+      scene.showVictory();
+      scene.togglePause();
+      assert.equal(scene.gameManager.victoryChoicePending, true);
+      assert.equal(scene.gameManager.bossSchedule.upcoming(scene.gameManager.elapsedMs), undefined);
+      keepWandering();
+      assert.equal(scene.gameManager.bossSchedule.upcoming(scene.gameManager.elapsedMs).id, 'siltbeak');
+    }
   }
 
   scene.enemies.push({ isBoss: true, isDead: false });

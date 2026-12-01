@@ -7,10 +7,12 @@ import { SQUIRREL_CHIEF } from '../../config/squirrelChief';
 import { StagBossSystem } from '../../systems/StagBossSystem';
 import { STAG, STAG_LOOK } from '../../config/stagBoss';
 import { KingBossSystem } from '../../systems/KingBossSystem';
+import { SiltbeakBossSystem } from '../../systems/SiltbeakBossSystem';
 import { BuzzardBossSystem } from '../../systems/BuzzardBossSystem';
 import { BUZZARD, BUZZARD_LOOK } from '../../config/buzzardBoss';
 import { LOOK, reducedMotion } from '../../config/presentation';
 import { KING } from '../../config/kingBoss';
+import { SILTBEAK } from '../../config/siltbeakBoss';
 import { RunEventSystem } from '../../systems/RunEventSystem';
 import { ringCount, type RunEvent } from '../../core/RunEvents';
 import { distanceSq } from '../../utils/math';
@@ -88,6 +90,7 @@ export class GameScene extends Phaser.Scene {
   private stag!: StagBossSystem;
   private buzzard!: BuzzardBossSystem;
   private king!: KingBossSystem;
+  private siltbeak!: SiltbeakBossSystem;
   private runEvents!: RunEventSystem;
   /** Counts down after the final boss falls, then offers the victory screen. */
   private victoryInMs = 0;
@@ -175,7 +178,7 @@ export class GameScene extends Phaser.Scene {
     this.practiceRun = review !== null;
     this.simulateBossSchedule = !this.practiceRun || review === 'boss-rewards';
     const firstBoss = review === 'boss-rewards' ? 'oven'
-      : review === 'oven' || review === 'stag' || review === 'buzzard' || review === 'king' ? review : undefined;
+      : review === 'oven' || review === 'stag' || review === 'buzzard' || review === 'king' || review === 'siltbeak' ? review : undefined;
     const activeProfile = this.practiceRun ? emptyMarketProfile() : marketProgress.refresh();
     this.selectedWeaponId = getWeapon(reviewWeapon ?? data.weaponId ?? activeProfile.equippedWeapon).id;
     this.cosmetic = new CosmeticGlow(this);
@@ -296,6 +299,8 @@ export class GameScene extends Phaser.Scene {
           { x: d.x * KING.shardSpeed, y: d.y * KING.shardSpeed },
           { damage: KING.shardDamage, tint: 0xe8c070, fromBoss: true }));
       }, summon);
+    this.siltbeak = new SiltbeakBossSystem(this, this.gameManager, this.scenerySystem.navigation,
+      damage => this.gameManager.damagePlayer(damage, 'boss-direct'));
 
     const hudRoot = document.getElementById('ui-root')!;
     const encounterHud = document.createElement('div');
@@ -525,6 +530,28 @@ export class GameScene extends Phaser.Scene {
       buttons[0].onclick = () => { if (!this.king.boss) this.spawnDueBoss(true); };
       buttons[1].onclick = () => { this.reviewWalking = !this.reviewWalking; buttons[1].textContent = this.reviewWalking ? 'Stop walking' : 'Walk trail'; };
       buttons[2].onclick = () => { if (this.gameManager.state === 'Playing' && this.king.boss) this.combat.damage(this.king.boss, this.king.boss.health); };
+      buttons[3].onclick = () => this.finishReviewRun();
+      document.body.append(this.reviewControls); return;
+    }
+    if (review === 'siltbeak') {
+      this.reviewNoEnemies = true;
+      this.gameManager.level = this.gameManager.playerStats.level = 30;
+      this.gameManager.playerStats.health = this.gameManager.playerStats.maxHealth = 10000;
+      this.gameManager.playerStats.projectileDamage = 0;
+      this.reviewControls = document.createElement('div'); this.reviewControls.className = 'ability-review-controls';
+      this.reviewControls.innerHTML = '<span>SILTBEAK REVIEW</span><button type="button">Spawn Siltbeak</button><button type="button">Enrage boss</button><button type="button">Defeat boss</button><button type="button">End run</button>';
+      const buttons = this.reviewControls.querySelectorAll('button');
+      buttons[0].onclick = () => { if (!this.siltbeak.boss) this.spawnDueBoss(true); };
+      buttons[1].onclick = () => {
+        const boss = this.siltbeak.boss;
+        if (this.gameManager.state === 'Playing' && boss && !boss.isDead) {
+          boss.health = Math.min(boss.health, Math.floor(boss.maxHealth * SILTBEAK.enrageFraction));
+        }
+      };
+      buttons[2].onclick = () => {
+        const boss = this.siltbeak.boss;
+        if (this.gameManager.state === 'Playing' && boss) this.combat.damage(boss, boss.health);
+      };
       buttons[3].onclick = () => this.finishReviewRun();
       document.body.append(this.reviewControls); return;
     }
@@ -778,6 +805,7 @@ export class GameScene extends Phaser.Scene {
     this.stag.update(deltaMs, this.player.position, this.player.radius);
     this.buzzard.update(deltaMs, this.player.position, this.player.radius);
     this.king.update(deltaMs, this.player.position, this.player.radius);
+    this.siltbeak.update(deltaMs, this.player.position, this.player.radius);
     this.syncBattleMusic();
     if (this.gameManager.playerStats.health < healthBefore) this.notifyPlayerHit();
     if (this.gameManager.state !== 'Playing') return;
@@ -911,12 +939,11 @@ export class GameScene extends Phaser.Scene {
     this.events.emit('presentation:defeat', enemy.position);
     this.abilities.simulation.noteKill(enemy.position);
     this.gameManager.recordKill();
-    const bossId: BossId | undefined = enemy === this.squirrelChief.boss ? 'chief'
-      : enemy === this.oven.boss ? 'oven' : enemy === this.stag.boss ? 'stag'
-      : enemy === this.buzzard.boss ? 'buzzard' : enemy === this.king.boss ? 'king' : undefined;
+    const schedule = this.gameManager.bossSchedule;
+    const activeBoss = schedule.activeBoss;
+    const bossId = activeBoss && enemy === this.bossSystem(activeBoss).boss ? activeBoss : undefined;
     if (bossId) {
       this.bossSystem(bossId).defeated();
-      const schedule = this.gameManager.bossSchedule;
       if (schedule.defeat(bossId, this.gameManager.elapsedMs)) {
         if (bossId === 'chief') {
           this.chestSystem.dropChest(enemy.position);
@@ -926,7 +953,7 @@ export class GameScene extends Phaser.Scene {
         } else {
           this.chestSystem.dropChest(enemy.position);
         }
-        if (schedule.storyFinished && !this.gameManager.victorious) {
+        if (bossId === 'king' && schedule.storyFinished && !this.gameManager.victorious) {
           this.gameManager.victorious = true;
           this.victoryInMs = 4000;   // let the celebration and relic chest land first
         }
@@ -937,7 +964,9 @@ export class GameScene extends Phaser.Scene {
     const creature = enemy instanceof EnemyController ? enemy : undefined;
     if (creature?.elite) this.chestSystem.dropChest(enemy.position);
     if (bossId || creature?.elite || this.xpOrbs.length < BALANCE.xp.maxOrbs) {
-      const xp = bossId === 'oven' ? OVEN.xp : bossId === 'stag' ? STAG.xp : bossId === 'buzzard' ? BUZZARD.xp : bossId === 'king' ? KING.xp : bossId === 'chief' ? SQUIRREL_CHIEF.xp : creature?.xpValue ?? BALANCE.enemy.xpValue;
+      const xp = bossId === 'siltbeak' ? SILTBEAK.xp : bossId === 'king' ? KING.xp : bossId === 'buzzard' ? BUZZARD.xp
+        : bossId === 'stag' ? STAG.xp : bossId === 'oven' ? OVEN.xp : bossId === 'chief' ? SQUIRREL_CHIEF.xp
+        : creature?.xpValue ?? BALANCE.enemy.xpValue;
       this.xpOrbs.push(new XPOrb(this, enemy.position.x, enemy.position.y, xp));
     }
   }
@@ -949,6 +978,7 @@ export class GameScene extends Phaser.Scene {
       case 'stag': return this.stag;
       case 'buzzard': return this.buzzard;
       case 'king': return this.king;
+      case 'siltbeak': return this.siltbeak;
     }
   }
 
@@ -1095,7 +1125,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    if (this.gameManager.state === 'GameOver' || this.gameManager.state === 'LevelUpPaused') {
+    if (this.gameManager.state === 'GameOver' || this.gameManager.state === 'LevelUpPaused' || this.gameManager.victoryChoicePending) {
       return;
     }
 
@@ -1445,6 +1475,7 @@ export class GameScene extends Phaser.Scene {
     this.stag?.destroy();
     this.buzzard?.destroy();
     this.king?.destroy();
+    this.siltbeak?.destroy();
     this.runEvents?.destroy();
     this.player?.destroy();
     this.aimReticle?.destroy();

@@ -7,6 +7,7 @@ import { RON_FRAME_WIDTH, RON_FRAME_HEIGHT, RON_REFERENCE_TEXTURE, RON_SPRITE_KE
 import { TOBIAS_FRAME_SIZE, TOBIAS_SPRITE_KEY, createTobiasAnimations } from '../../config/tobiasSprite';
 import { OVEN_TEXTURE, ovenSourceUrl, createOvenFrames } from '../../config/ovenSprite';
 import { STAG_FRAME_SIZE, STAG_TEXTURE, createStagAnimations, stagSheetUrl } from '../../config/stagSprite';
+import { SILTBEAK_FRAME_SIZE, SILTBEAK_TEXTURE, createSiltbeakAnimations, siltbeakSheetUrl } from '../../config/siltbeakSprite';
 import { ART, LOOK } from '../../config/presentation';
 import { createStorybookTextures } from '../storybookTextures';
 import { MIDNIGHT_SOURCE_URL, MIDNIGHT_SOURCE_KEY, createMidnightAnimations } from '../../config/midnightSprite';
@@ -176,6 +177,7 @@ export class BootScene extends Phaser.Scene {
     });
     this.load.image(OVEN_TEXTURE, ovenSourceUrl);
     this.load.spritesheet(STAG_TEXTURE, stagSheetUrl, { frameWidth: STAG_FRAME_SIZE, frameHeight: STAG_FRAME_SIZE });
+    this.load.spritesheet(SILTBEAK_TEXTURE, siltbeakSheetUrl, { frameWidth: SILTBEAK_FRAME_SIZE, frameHeight: SILTBEAK_FRAME_SIZE });
     this.load.image('storybook-ground-source', ART.ground);
     this.load.image('storybook-props-source', ART.props);
     this.load.image('storybook-water-source', ART.water);
@@ -234,6 +236,8 @@ export class BootScene extends Phaser.Scene {
     createOvenFrames(this);
     this.textures.get(STAG_TEXTURE).setFilter(Phaser.Textures.FilterMode.LINEAR);
     createStagAnimations(this);
+    this.textures.get(SILTBEAK_TEXTURE).setFilter(Phaser.Textures.FilterMode.LINEAR);
+    createSiltbeakAnimations(this);
   }
 
   private createPlayerAnimations(): void {

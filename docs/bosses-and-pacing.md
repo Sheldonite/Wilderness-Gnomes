@@ -4,7 +4,7 @@ This rebalance makes boss fights last and keeps the late game dangerous without 
 
 ## Every boss
 
-- The Squirrel Chief starts the sequence after 60 seconds of active play. Defeat starts a fresh 60-second countdown for the next boss. Pauses and upgrade screens stop the countdown. Encore bosses use the same interval.
+- The Squirrel Chief starts the sequence after 60 seconds of active play. Defeat starts a fresh 60-second countdown for the next boss. After King Rumbles' victory, choosing **Keep wandering** starts Siltbeak's countdown. Pauses and upgrade screens stop the countdown. Encore bosses use the same interval.
 - Health scales with the run clock (`health + healthPerMinute x minutes`, see `scaledBossHealth`). The Oven starts at 3,800 (+80/min), Wonky at 15,000 (+300/min), and King Rumbles at 30,000 (+450/min).
 - Bosses deal their own contact damage.
 - Knockback, pulls, crowd shoving and roots do not move a boss, and slows never take them below 70% speed (`BALANCE.boss.slowFloor`).
@@ -47,6 +47,10 @@ From level 25, one spawn in five is a buzzard. They fly straight at the player o
 
 A crowned armadillo. He curls up and rolls along three telegraphed lanes, or four when enraged. At each endpoint he digs in to turn and sends out a ground ripple (430px/s, 18 damage and a shove). The lane he just rolled along stays safe while that ripple travels. After the final roll he is **dizzy** (+20% damage taken) and sprays a ring of shell shards. His royal guard arrives at 66% and 33% health. Defeating him wins the run and offers the choice to keep wandering in endless mode or head home.
 
+## Siltbeak, Keeper of the Crossing
+
+The lantern-carrying heron appears once after **Keep wandering**, before Oven Encore 1. His jab locks a marked circle to the player's position. Bait the jab into a root-ringed mud patch and step away to snag his bill for 2.2 seconds, when he takes 30% more damage. Backwash sends water through two marked strips with a clear lane between them. At 40% health he starts jabbing in pairs. A snag on the first strike cuts the pair short. [Fight and model plan](siltbeak-boss.md)
+
 ## Between bosses
 
 - **Speed** rises 6/min but is capped at +40% of each creature's base, so nothing outruns the base player. **Contact damage** rises 4%/min instead.
@@ -62,4 +66,4 @@ A crowned armadillo. He curls up and rolls along three telegraphed lanes, or fou
 
 ## Review pages (dev only)
 
-`?review=oven`, `?review=stag`, `?review=buzzard`, and `?review=king` preview individual fights. `?review=boss-rewards` lets you spawn the next boss, grant a level during the fight, defeat the boss, and collect the relic. `?review=events` previews elites, rings, and stampedes.
+`?review=oven`, `?review=stag`, `?review=buzzard`, `?review=king`, and `?review=siltbeak` preview individual fights. `?review=boss-rewards` lets you spawn the next boss, grant a level during the fight, defeat the boss, and collect the relic. `?review=events` previews elites, rings, and stampedes.
