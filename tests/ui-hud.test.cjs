@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { GameManager } = require('../artifacts/ability-tests/game/core/GameManager.js');
+const { SoundPreferences } = require('../artifacts/ability-tests/game/core/SoundPreferences.js');
 const { UpgradeSystem } = require('../artifacts/ability-tests/game/systems/UpgradeSystem.js');
 const { UIManager } = require('../artifacts/ability-tests/game/ui/UIManager.js');
 const { icon } = require('../artifacts/ability-tests/game/ui/icons.js');
@@ -102,6 +103,17 @@ class MiniElement {
   }
   set id(v) {
     this._attrs.id = String(v || '');
+  }
+  get value() {
+    if (this.tagName === 'OUTPUT') return this.textContent;
+    return this._value ?? this.getAttribute('value') ?? '';
+  }
+  set value(v) {
+    if (this.tagName === 'OUTPUT') this.textContent = v;
+    else this._value = String(v);
+  }
+  get valueAsNumber() {
+    return this.value === '' ? NaN : Number(this.value);
   }
   setAttribute(name, value) {
     const str = String(value);
@@ -537,6 +549,77 @@ test('top-right mute and aim mode toggles respond to clicks and M/F keys', () =>
 
     ui.destroy();
   } finally {
+    dom.teardown();
+  }
+});
+
+test('the pause screen adjusts independent audio channels and reopens with saved levels', () => {
+  const dom = setupDom();
+  const saved = new Map();
+  const storage = {
+    getItem: key => saved.get(key) ?? null,
+    setItem: (key, value) => saved.set(key, value)
+  };
+  let preferences = new SoundPreferences(storage);
+  preferences.setVolumes({ musicVolume: 0.38, sfxVolume: 0.64 });
+  const game = new GameManager('spell', undefined, 'wizard');
+  const ui = new UIManager(game, () => {}, CHARACTER, 'p.png', 'c.png', {
+    audioSettings: {
+      getVolumes: () => preferences.current,
+      setVolumes: patch => { preferences.setVolumes(patch); }
+    }
+  });
+
+  try {
+    ui.showPaused(() => {}, () => {});
+    const panel = dom.uiRoot.querySelector('.pause-panel');
+    const music = panel.querySelector('input[name="musicVolume"]');
+    const effects = panel.querySelector('input[name="sfxVolume"]');
+    const musicValue = music.parentElement.querySelector('output');
+    const effectsValue = effects.parentElement.querySelector('output');
+    assert.match(panel.textContent, /Music/);
+    assert.match(panel.textContent, /Sound Effects/i);
+    for (const slider of [music, effects]) {
+      assert.equal(slider.getAttribute('type'), 'range');
+      assert.equal(slider.getAttribute('min'), '0');
+      assert.equal(slider.getAttribute('max'), '100');
+    }
+    assert.equal(music.value, '38');
+    assert.equal(effects.value, '64');
+    assert.equal(musicValue.textContent, '38%');
+    assert.equal(effectsValue.textContent, '64%');
+
+    music.value = '0';
+    music.dispatchEvent({ type: 'input' });
+    assert.equal(preferences.musicVolume, 0);
+    assert.equal(preferences.sfxVolume, 0.64);
+    assert.equal(musicValue.textContent, '0%');
+    assert.equal(effectsValue.textContent, '64%');
+
+    effects.value = '100';
+    effects.dispatchEvent({ type: 'input' });
+    assert.equal(preferences.musicVolume, 0);
+    assert.equal(preferences.sfxVolume, 1);
+    assert.equal(musicValue.textContent, '0%');
+    assert.equal(effectsValue.textContent, '100%');
+
+    const focusable = panel.querySelectorAll('button,input[type="range"]');
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    first.focus();
+    dom.mockWindow.dispatchEvent({ type: 'keydown', key: 'Tab', target: first, shiftKey: true });
+    assert.equal(dom.mockDocument.activeElement, last);
+    dom.mockWindow.dispatchEvent({ type: 'keydown', key: 'Tab', target: last });
+    assert.equal(dom.mockDocument.activeElement, first);
+
+    ui.hideOverlay();
+    preferences = new SoundPreferences(storage);
+    ui.showPaused(() => {}, () => {});
+    const reopened = dom.uiRoot.querySelector('.pause-panel');
+    assert.equal(reopened.querySelector('input[name="musicVolume"]').value, '0');
+    assert.equal(reopened.querySelector('input[name="sfxVolume"]').value, '100');
+  } finally {
+    ui.destroy();
     dom.teardown();
   }
 });

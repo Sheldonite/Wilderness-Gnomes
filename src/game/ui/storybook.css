@@ -95,6 +95,71 @@ button:focus-visible{outline:2px dashed var(--gold);outline-offset:5px}
 .text-button:hover{color:var(--ink)}
 .overlay-hint{color:var(--ink-faint)!important;font-size:11px!important}
 .overlay-hint kbd{color:var(--ink-soft)}
+
+.audio-settings {
+  width: min(100%, 400px);
+  min-width: 0;
+  margin: 8px auto 12px;
+  padding: 5px 12px 8px;
+  border: 1px solid #b59c68;
+  border-radius: 6px;
+  background: #fff8df;
+  color: var(--ink);
+  text-align: left;
+}
+.audio-settings legend {
+  padding: 0 5px;
+  border-radius: 3px;
+  background: #fff8df;
+  color: #3d5d32;
+  font: 700 15px/1.15 var(--display);
+}
+.audio-volume {
+  display: grid;
+  grid-template-columns: 96px minmax(40px, 1fr) 36px;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  color: #3f3a28;
+  font: 600 12px/1.2 system-ui, sans-serif;
+}
+.audio-volume input {
+  width: 100%;
+  margin: 0;
+  min-height: 24px;
+  accent-color: #547b39;
+  cursor: pointer;
+}
+.audio-volume output { font-variant-numeric: tabular-nums; text-align: right; }
+.audio-volume input:focus-visible { outline: 2px solid #547b39; outline-offset: 3px; }
+
+.pause-panel:has(.audio-settings) { padding-block: 22px 16px; }
+.pause-panel:has(.audio-settings) :is(.panel-intro,.pause-instruction) { margin-bottom: 12px; }
+
+.title-brand-group { position: relative; }
+.title-masthead:has(.title-audio-settings[open]) { z-index: 3; }
+.title-audio-settings > summary {
+  padding: 6px 10px;
+  border: 1px solid #e5c67c80;
+  border-radius: 8px;
+  background: #263d2de8;
+  color: #f6edd4;
+  font: 12px/16px var(--body);
+  cursor: pointer;
+}
+.title-audio-settings > summary:hover { background: #405337; }
+.title-audio-settings > summary:focus-visible { outline: 2px solid #ffe5a4; outline-offset: 3px; }
+.title-audio-settings .audio-settings {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  width: min(286px, calc(100vw - 32px));
+  box-shadow: 0 4px 14px #0a1f14a0;
+}
+@media (max-width: 420px) {
+  .title-audio-settings .audio-settings { right: auto; left: 0; }
+}
+
 .companion-journal{font-family:var(--display);color:var(--ink-soft)}
 .journal-ability{background:#fff6dc66;border:1px dashed #6e4b2a55;border-radius:6px}
 .journal-ability strong{font-family:var(--display)}

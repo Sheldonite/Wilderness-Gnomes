@@ -9,8 +9,10 @@ import { icon, UPGRADE_ICONS } from './icons';
 import { ABILITY_IDS, ABILITY_NAMES, ASCENSION_RANK, AWAKENING_RANK, describeAbility, MAX_ABILITY_RANK, tierName } from '../config/abilities';
 import { CROSSBOW_STAT_UPGRADES, WEAPON_STAT_UPGRADES, WEAPONS } from '../config/weapons';
 import { COMPANION_NAMES, MAX_COMPANION_RANK, describeCompanionRank, levelForCompanionRank } from '../config/companions';
+import { createAudioSettings, type AudioSettingsController } from './AudioSettings';
 
 export interface HudUiOptions {
+  audioSettings?: AudioSettingsController;
   onToggleMute?: () => boolean;
   onToggleAimMode?: () => boolean;
   onDash?: () => void;
@@ -31,6 +33,17 @@ export interface DamageBreakdownItem {
 }
 
 const TOUCH_DEADZONE_PX = 4;
+// Left-to-right order in upgrade-pixel-icons.png.
+const UPGRADE_PIXEL_ICONS = [
+  'star', 'chest', 'crownfire', 'stormcall', 'phoenix', 'ricochet', 'firefly', 'roots',
+  'mushroom', 'acorn', 'shield', 'magnet', 'ribbon', 'shout', 'spin', 'spell', 'clock',
+  'boot', 'heart', 'split', 'bolt', 'boomerang', 'lantern', 'shrine', 'leaf', 'reroll'
+];
+
+function upgradePixelIcon(name: string): string {
+  const index = Math.max(0, UPGRADE_PIXEL_ICONS.indexOf(name));
+  return `<span class="upgrade-pixel-icon" aria-hidden="true" style="--icon-index:${index}"></span>`;
+}
 
 export class UIManager {
   private readonly root: HTMLElement;
@@ -74,7 +87,7 @@ export class UIManager {
   private suppressDashClick = false;
 
   private readonly onKey = (event: KeyboardEvent) => {
-    if (this.isTextInput(event.target)) return;
+    if (event.key !== 'Tab' && this.isTextInput(event.target)) return;
     const noMods = !event.ctrlKey && !event.metaKey && !event.altKey;
     if (noMods && !event.repeat && (event.key === 'm' || event.key === 'M')) {
       event.preventDefault();
@@ -89,8 +102,8 @@ export class UIManager {
       return;
     }
     if (event.key !== 'Tab') return;
-    const buttons = Array.from(this.overlay.querySelectorAll<HTMLElement>('button:not(:disabled),[tabindex="0"]'));
-    const first = buttons[0], last = buttons[buttons.length - 1];
+    const controls = this.overlay.querySelectorAll<HTMLElement>('button:not(:disabled),input[type="range"]:not(:disabled),[tabindex="0"]');
+    const first = controls[0], last = controls[controls.length - 1];
     if (!first) return;
     const upgradePanel = this.overlay.querySelector('.upgrade-panel');
     if (event.shiftKey && (document.activeElement === first || (upgradePanel && document.activeElement === upgradePanel))) {
@@ -355,6 +368,7 @@ export class UIManager {
     list.insertAdjacentHTML('beforeend', `<p class="companion-journal">${icon(arm.icon)} ${arm.name} · ${arm.shortTrait}</p>`);
     const stats = this.gameManager.playerStats;
     list.insertAdjacentHTML('beforeend', `<p class="companion-journal">${icon('paw')} ${COMPANION_NAMES[stats.companionId]} · Rank ${stats.companionRank}/${MAX_COMPANION_RANK} · ${describeCompanionRank(stats.companionId, stats.companionRank, stats)}</p>`);
+    if (this.options?.audioSettings) list.append(createAudioSettings(this.options.audioSettings));
     const owned = ownedUpgrades(stats);
     if (owned.length) list.insertAdjacentHTML('beforeend', `<div class="ability-journal" role="region" tabindex="0" aria-label="Your upgrades">${owned.map(id => {
       const journalIcon = WEAPON_STAT_UPGRADES[stats.weaponId]?.[id]?.icon ?? UPGRADE_ICONS[id];
@@ -378,7 +392,7 @@ export class UIManager {
   ): void {
     const boss = source === 'boss', chest = source === 'chest';
     const list = this.createOverlay(boss ? 'Boss relics' : chest ? 'Treasure found' : 'Level up',
-      `Click or tap one ${boss ? 'relic' : 'upgrade'} to continue.`,
+      `Choose one ${boss ? 'relic' : 'upgrade'}.`,
       boss ? 'BOSS DEFEATED' : chest ? 'FREE UPGRADE' : `LEVEL ${this.gameManager.level}`, boss ? 'crownfire' : chest ? 'chest' : 'star', 'upgrade-panel');
     const panel = list.parentElement!;
     const overlay = this.overlay!;
@@ -415,7 +429,6 @@ export class UIManager {
         const changes = progress.current ? upgradeChanges(choice, stats) : '';
         const category = ascension ? 'ASCENSION' : awakening ? 'AWAKENING' : boss ? 'BOSS RELIC'
           : ability ? (progress.current ? 'ABILITY UPGRADE' : 'NEW ABILITY') : 'STAT UPGRADE';
-        const categoryIcon = ascension ? 'star' : awakening ? 'shrine' : boss ? 'diamond' : undefined;
         const action = ascension ? 'Ascend ability' : awakening ? 'Awaken ability' : boss ? 'Claim relic'
           : ability && !progress.current ? 'Learn ability' : 'Choose upgrade';
         const pips = progress.capped ? Array.from({ length: progress.maxRank }, (_, i) => {
@@ -428,13 +441,13 @@ export class UIManager {
           : `<span class="upgrade-rank"><small>Picks</small><b class="upgrade-pick-value">${progress.next}×</b></span>`;
         button.title = choice.description;
         button.innerHTML = `
-          <span class="upgrade-category">${categoryIcon ? icon(categoryIcon) : ''}${category}</span>
-          <span class="upgrade-art">${awakening ? '<span class="upgrade-awakening-flames" aria-hidden="true"><i></i><i></i><i></i></span>' : ''}${icon(artIcon)}</span>
+          <span class="upgrade-category">${category}</span>
+          <span class="upgrade-art">${upgradePixelIcon(artIcon)}${awakening ? '<span class="upgrade-awakening-flames" aria-hidden="true"><i></i><i></i><i></i></span>' : ''}</span>
           <span class="upgrade-identity"><strong>${milestoneName ?? name}</strong>${milestoneName ? `<span class="upgrade-base-name">${name}</span>` : ''}</span>
           <span class="upgrade-progress">${rankDisplay}</span>
           <span class="upgrade-description">${this.escapeHtml(summary)}</span>
-          ${changes ? `<span class="upgrade-changes">${changes.split(' · ').map(change => `<span>${this.escapeHtml(change)}</span>`).join('')}</span>` : ''}
-          <span class="upgrade-select">${action} ${icon(ascension ? 'star' : 'arrow')}</span>`;
+          ${changes ? `<span class="upgrade-changes">${changes.split(' · ').map(change => `<span>${this.escapeHtml(change.replace(': ', ' ').replace(' → ', '→'))}</span>`).join('')}</span>` : ''}
+          <span class="upgrade-select">${action}<span class="upgrade-caret" aria-hidden="true"></span></span>`;
         button.addEventListener('click', event => {
           if (!canChoose(event) || !Array.from(list.children).includes(button)) return;
           selected = true;
@@ -462,7 +475,7 @@ export class UIManager {
         rerollButton.className = 'levelup-action-button reroll-button';
         const syncReroll = () => {
           rerollButton.disabled = rerollsLeft <= 0;
-          rerollButton.innerHTML = `${icon('reroll')}<span>Reroll</span><b class="reroll-count">${rerollsLeft}</b>`;
+          rerollButton.innerHTML = `${upgradePixelIcon('reroll')}<span>Reroll</span><b class="reroll-count">${rerollsLeft}</b>`;
           rerollButton.setAttribute('aria-label', `Reroll choices (${rerollsLeft} remaining)`);
         };
         rerollButton.addEventListener('click', event => {
@@ -485,7 +498,7 @@ export class UIManager {
         const skipButton = document.createElement('button');
         skipButton.type = 'button';
         skipButton.className = 'levelup-action-button skip-button';
-        skipButton.innerHTML = `${icon('leaf')}<span>Skip</span><small>+15 HP · +1 Gold</small>`;
+        skipButton.innerHTML = `${upgradePixelIcon('leaf')}<span>Skip</span><small>+15 HP · +1 Gold</small>`;
         skipButton.setAttribute('aria-label', 'Skip upgrade for +15 HP and +1 Gold');
         skipButton.addEventListener('click', event => {
           if (!canChoose(event)) return;
@@ -833,7 +846,7 @@ export class UIManager {
     if (!receipt) return;
     receipt.classList.toggle('is-ascension', ascension);
     receipt.innerHTML = ascension
-      ? `<div class="ascension-receipt-emblem">${icon('star')}</div><div><small>ASCENSION COMPLETE</small><strong>${heading}</strong><span>${detail}</span></div>`
+      ? `<div class="ascension-receipt-emblem">${upgradePixelIcon('star')}</div><div><small>ASCENSION COMPLETE</small><strong>${heading}</strong><span>${detail}</span></div>`
       : `<strong>${heading}</strong><span>${detail}</span>`;
     receipt.hidden = false;
     this.receiptUntil = this.gameManager.elapsedMs + 4000;
@@ -896,7 +909,9 @@ export class UIManager {
       ? document.activeElement
       : undefined;
     this.overlay = document.createElement('div'); this.overlay.className = 'storybook-overlay';
-    this.overlay.innerHTML = `<section class="storybook-panel ${className}" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-body"><span class="panel-emblem">${icon(emblem)}</span><p class="eyebrow">${eyebrow}</p><h2 id="overlay-title">${title}</h2><p id="overlay-body" class="panel-intro">${body}</p><div class="panel-actions"></div></section>`;
+    const upgrade = className === 'upgrade-panel';
+    const heading = `<span class="panel-emblem">${upgrade ? upgradePixelIcon(emblem) : icon(emblem)}</span><p class="eyebrow">${eyebrow}</p><h2 id="overlay-title">${title}</h2><p id="overlay-body" class="panel-intro">${body}</p>`;
+    this.overlay.innerHTML = `<section class="storybook-panel ${className}" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-body">${upgrade ? `<header class="upgrade-header">${heading}</header>` : heading}<div class="panel-actions"></div></section>`;
     this.root.append(this.overlay); return this.overlay.querySelector('.panel-actions')!;
   }
 

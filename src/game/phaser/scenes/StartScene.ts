@@ -4,6 +4,7 @@ import { PLAYER_CHARACTERS, type PlayerCharacterId } from '../../config/playerCh
 import { COMPANION_NAMES } from '../../config/companions';
 import { COSMETIC_SLOTS, getMarketItem, type MarketVendorId } from '../../config/marketItems';
 import { WEAPONS, type WeaponDefinition } from '../../config/weapons';
+import { createAudioSettings } from '../../ui/AudioSettings';
 import { icon } from '../../ui/icons';
 import { showSpriteReview } from '../../ui/SpriteReview';
 import { showMidnightReview } from '../../ui/MidnightReview';
@@ -48,6 +49,18 @@ export class StartScene extends Phaser.Scene {
   private starting = false;
   private reviewActive = false;
   private readonly keyboardHandler = (event: KeyboardEvent) => {
+    const target = event.target;
+    if (target instanceof HTMLElement) {
+      const audioSettings = target.closest<HTMLDetailsElement>('.title-audio-settings');
+      if (audioSettings) {
+        if (event.key === 'Escape' && audioSettings.open) {
+          event.preventDefault();
+          audioSettings.open = false;
+          audioSettings.querySelector('summary')?.focus();
+        }
+        return;
+      }
+    }
     if (event.code === 'Digit1') this.selectCharacter('wizard', true);
     if (event.code === 'Digit2') this.selectCharacter('hailey', true);
     if (event.code === 'Digit3') this.selectCharacter('sheldon', true);
@@ -110,6 +123,7 @@ export class StartScene extends Phaser.Scene {
           <div class="title-brand-group">
             <span class="brand-mark">${icon('leaf')} <span>WILDERNESS GNOMES</span></span>
             <button class="title-sound-toggle" type="button" aria-pressed="${this.soundMuted}" aria-label="${this.soundMuted ? 'Unmute sound' : 'Mute sound'}"></button>
+            <details class="title-audio-settings"><summary>Volume</summary></details>
           </div>
           <div class="title-wallet"><button class="title-market-link" type="button" aria-label="Visit Market Day. You have ${marketProgress.profile.gold.toLocaleString()} gold.">
             <span class="title-gold-balance">${icon('gold')}<span><small>YOUR GOLD</small><strong>${marketProgress.profile.gold.toLocaleString()}</strong></span></span>
@@ -151,6 +165,7 @@ export class StartScene extends Phaser.Scene {
         <div class="title-pollen" aria-hidden="true">${'<i></i>'.repeat(12)}</div>
       </main>`;
     this.refreshSoundToggle();
+    this.root.querySelector('.title-audio-settings')!.append(createAudioSettings(audioSystem));
     this.root.querySelector('.title-sound-toggle')!.addEventListener('click', () => this.toggleSoundMute());
     this.root.querySelectorAll<HTMLButtonElement>('[data-character]').forEach(button => button.addEventListener('click', () => this.selectCharacter(button.dataset.character as PlayerCharacterId, true)));
     this.root.querySelector('.title-weapons-link')!.addEventListener('click', () => this.startMarket('forge'));

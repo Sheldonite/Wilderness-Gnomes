@@ -205,6 +205,7 @@ export class GameScene extends Phaser.Scene {
       this.textures.getBase64(this.selectedCharacter.textureKey, 0),
       companionPortrait,
       {
+        audioSettings: audioSystem,
         initialMuted: audioSystem.isMuted(),
         initialManualAim: this.isManualAim,
         onToggleMute: () => {
