@@ -1,7 +1,12 @@
 import type { WeaponId } from '../core/types';
+import { displayDamage } from './combatDisplay';
 
 export type ExtraTargetMode = 'bounce' | 'pierce';
 export type WeaponBehavior = 'direct' | 'boomerang' | 'lantern';
+
+export const PROJECTILE_DAMAGE_UPGRADE = 8;
+const LANTERN_SPLASH_DAMAGE_RATIO = 0.75;
+const weaponDamageUpgrade = displayDamage(PROJECTILE_DAMAGE_UPGRADE);
 
 export interface WeaponDefinition {
   id: WeaponId;
@@ -121,7 +126,7 @@ export const WEAPONS: Record<WeaponId, WeaponDefinition> = {
     baseExtraTargets: 0,
     behavior: 'lantern',
     splashRadius: 84,
-    splashDamageRatio: 0.75,
+    splashDamageRatio: LANTERN_SPLASH_DAMAGE_RATIO,
     cooldownMs: 1200,
     projectileSpeed: 420,
     projectileDamage: 24,
@@ -143,7 +148,9 @@ export function getWeapon(id?: string): WeaponDefinition {
 }
 
 export const CROSSBOW_STAT_UPGRADES: Partial<Record<string, { title: string; description: string; icon: string }>> = {
-  'projectile-damage': { title: 'Honed Quarrels', description: '+8 quarrel damage', icon: 'bolt' },
+  'projectile-damage': {
+    title: 'Honed Quarrels', description: `+${weaponDamageUpgrade} quarrel damage`, icon: 'bolt'
+  },
   'fire-rate': { title: 'Swift String', description: 'Loose 15% faster', icon: 'clock' },
   'projectile-count': { title: 'Twin Quarrels', description: '+1 quarrel per volley (up to 4 picks)', icon: 'split' }
 };
@@ -151,12 +158,18 @@ export const CROSSBOW_STAT_UPGRADES: Partial<Record<string, { title: string; des
 export const WEAPON_STAT_UPGRADES: Partial<Record<WeaponId, Partial<Record<string, { title: string; description: string; icon: string }>>>> = {
   crossbow: CROSSBOW_STAT_UPGRADES,
   boomerang: {
-    'projectile-damage': { title: 'Seasoned Edge', description: '+8 boomerang damage', icon: 'boomerang' },
+    'projectile-damage': {
+      title: 'Seasoned Edge', description: `+${weaponDamageUpgrade} boomerang damage`, icon: 'boomerang'
+    },
     'fire-rate': { title: 'Quick Wrist', description: 'Throw 15% faster', icon: 'clock' },
     'projectile-count': { title: 'Twin Arcs', description: '+1 boomerang per cast (up to 4 picks)', icon: 'split' }
   },
   lantern: {
-    'projectile-damage': { title: 'Brighter Wicks', description: '+8 wisp & splash damage', icon: 'lantern' },
+    'projectile-damage': {
+      title: 'Brighter Wicks',
+      description: `+${weaponDamageUpgrade} wisp damage, +${weaponDamageUpgrade * LANTERN_SPLASH_DAMAGE_RATIO} splash damage`,
+      icon: 'lantern'
+    },
     'fire-rate': { title: 'Fanned Flame', description: 'Cast 15% faster', icon: 'clock' },
     'projectile-count': { title: 'Lantern Swarm', description: '+1 wisp per cast (up to 4 picks)', icon: 'split' }
   }

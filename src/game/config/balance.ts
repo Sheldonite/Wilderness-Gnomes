@@ -1,4 +1,5 @@
 export const BALANCE = {
+  combat: { damageMultiplier: 2 },
   player: {
     radius: 18,
     maxHealth: 100,

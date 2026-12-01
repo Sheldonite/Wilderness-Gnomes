@@ -6,7 +6,7 @@ Midnight is Hailey's bound companion and follows on her right from the start of 
 
 Midnight walks at 260 pixels per second toward living enemies within 200 pixels of Hailey and returns when more than 280 pixels away. She starts a swat within 42 pixels. The attack hits 240 ms into the 480 ms swat with its aim locked when the swing begins.
 
-At rank 1, the swat deals 104 damage before loadout bonuses, reaches 65 pixels in a 120-degree arc, and has an 825 ms cooldown measured from the start of the swat. Each new rank adds 16 damage and 3 pixels of reach and shortens the cooldown by 25 ms. The arc widens to 180 degrees at rank 5 and covers the full circle at rank 10. The shared defeat gate prevents overlapping attacks from duplicating kills or XP. Pause freezes her movement and attack. A new run resets her to rank 1.
+At rank 1, the swat deals 208 damage before loadout bonuses, reaches 65 pixels in a 120-degree arc, and has an 825 ms cooldown measured from the start of the swat. Each new rank adds 32 damage and 3 pixels of reach and shortens the cooldown by 25 ms. The arc widens to 180 degrees at rank 5 and covers the full circle at rank 10. The shared defeat gate prevents overlapping attacks from duplicating kills or XP. Pause freezes her movement and attack. A new run resets her to rank 1.
 
 Balance values and rank scaling live in `src/game/config/balance.ts` and `src/game/config/midnightSwat.ts`. Midnight participates in foreground-foliage fading and ground-shadow rendering. The pause menu lists her current swat effects.
 

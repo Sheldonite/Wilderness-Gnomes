@@ -29,7 +29,7 @@ import { audioSystem } from '../../systems/AudioSystem';
 import type { Vector2Like } from '../../core/types';
 import { MarketWorld } from '../../market/MarketWorld';
 import { marketItemIcon } from '../../ui/marketIcons';
-import { icon } from '../../ui/icons';
+import { icon, UPGRADE_ICONS } from '../../ui/icons';
 
 const WIDTH = 1536, HEIGHT = 1024;
 
@@ -44,15 +44,6 @@ const FALLBACK_WEAPON_NAMES: Record<AnyWeaponId, string> = {
   crossbow: 'Heartwood Crossbow',
   boomerang: 'Timber Boomerang',
   lantern: "Will-o'-Wisp Lantern"
-};
-
-const TREASURE_ICONS: Record<TreasureId, string> = {
-  'pocket-scarecrow': 'roots',
-  'honeycomb-jar': 'heart',
-  'traveling-marionette': 'ribbon',
-  'mothkeepers-pin': 'firefly',
-  'borrowed-herd-banner': 'shout',
-  'autumn-hourglass': 'clock'
 };
 
 function weaponLabel(id: AnyWeaponId): string {
@@ -112,7 +103,7 @@ function renderTreasureJournal(discoveredIds: readonly TreasureId[], open: boole
       ${TREASURES.map(treasure => {
         const found = discovered.has(treasure.id);
         return `<li class="market-treasure-entry ${found ? 'is-discovered' : ''}" data-rarity="${treasure.rarity}">
-          <div class="market-treasure-medallion">${icon(TREASURE_ICONS[treasure.id])}</div>
+          <div class="market-treasure-medallion">${icon(UPGRADE_ICONS[treasure.id])}</div>
           <div>
             <small class="market-treasure-rarity">${treasure.rarity}</small>
             <h3>${found ? treasure.name : 'Undiscovered'}</h3>

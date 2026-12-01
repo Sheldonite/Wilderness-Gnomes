@@ -28,7 +28,7 @@ export class ChestSystem {
     });
   }
 
-  update(deltaMs: number, player: Vector2Like, game: GameManager, equipped?: TreasureId | null): boolean {
+  update(deltaMs: number, player: Vector2Like, game: GameManager): boolean {
     if (game.state !== 'Playing') return false;
     this.drops.advanceToLevel(game.level, game.marketBonuses.extraChestChance);
     this.retryMs -= deltaMs;
@@ -45,7 +45,7 @@ export class ChestSystem {
       const pulse = reducedMotion() ? .5 : (Math.sin(game.elapsedMs / 420 + id) + 1) / 2;
       view.glow.setAlpha(.45 + pulse * .35).setScale(1 + pulse * .08);
     }
-    const collected = this.drops.collectNearby(player, game, equipped);
+    const collected = this.drops.collectNearby(player, game, game.playerStats.upgradeCounts);
     if (!collected) return false;
     this.collectedTreasure = collected.treasure;
     this.collectedEliteChest = collected.carrier ? collected.position : undefined;

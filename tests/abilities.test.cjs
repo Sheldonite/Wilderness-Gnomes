@@ -90,10 +90,10 @@ test('Barkskin blocks contact, protects for 500ms, then recharges on the gamepla
   assert.equal(manager.wardStatus, 'ready'); manager.damagePlayer(8, 'contact');
   assert.equal(manager.playerStats.health, 100); assert.equal(manager.wardStatus, 'protecting');
   manager.update(499); manager.damagePlayer(8, 'contact'); assert.equal(manager.playerStats.health, 100);
-  manager.update(1); manager.damagePlayer(8, 'contact'); assert.equal(manager.playerStats.health, 92);
+  manager.update(1); manager.damagePlayer(8, 'contact'); assert.equal(manager.playerStats.health, 84);
   manager.pause(); manager.update(30000); assert.equal(manager.wardStatus, 'recharging');
   manager.resume(); manager.update(17500); assert.equal(manager.wardStatus, 'ready');
-  manager.damagePlayer(8, 'contact'); assert.equal(manager.playerStats.health, 92);
+  manager.damagePlayer(8, 'contact'); assert.equal(manager.playerStats.health, 84);
 });
 
 test('ward rank changes keep the current recharge, then use the new duration', () => {
@@ -123,7 +123,7 @@ test('each split bolt has its own hit history; ricochet ends without an eligible
 });
 
 test('simultaneous damage sources award one death and skip already dead targets', () => {
-  const target = enemy(0, 0, 8); let awards = 0;
+  const target = enemy(0, 0, 16); let awards = 0;
   const combat = new CombatResolver(() => { awards++; });
   for (let source = 0; source < 8; source++) combat.damage(target, 8);
   assert.equal(awards, 1); assert.equal(target.health, 0);

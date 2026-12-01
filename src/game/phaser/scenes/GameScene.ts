@@ -32,10 +32,10 @@ import { CompanionSystem } from '../../systems/CompanionSystem';
 import { ChestSystem } from '../../systems/ChestSystem';
 import { RareRockSystem } from '../../systems/RareRockSystem';
 import { TreasureSystem } from '../../systems/TreasureSystem';
-import { getTreasure, TREASURE_EFFECTS, type TreasureId } from '../../config/treasures';
+import { TREASURES, TREASURE_EFFECTS, type TreasureId } from '../../config/treasures';
 import { BossPowerSystem } from '../../systems/BossPowerSystem';
 import { BossSchedule, type BossId } from '../../core/BossSchedule';
-import { BOSS_ABILITY_IDS } from '../../config/bossAbilities';
+import { BOSS_ABILITY_IDS, isBossAbility } from '../../config/bossAbilities';
 import { TOBIAS_SPRITE_KEY } from '../../config/tobiasSprite';
 import { COMPANION_NAMES, describeCompanionRank, MAX_COMPANION_RANK } from '../../config/companions';
 import { MarketProgress, marketProgress, emptyMarketProfile, type RunSettlementResult } from '../../core/MarketProgress';
@@ -198,7 +198,7 @@ export class GameScene extends Phaser.Scene {
     this.cosmetic = new CosmeticGlow(this);
     this.gameManager = new GameManager(this.selectedWeaponId, activeProfile, this.selectedCharacter.id, new BossSchedule(firstBoss));
     this.scenerySystem = new ScenerySystem(this, this.practiceRun ? undefined : this.gameManager.runId);
-    this.treasures = new TreasureSystem(this, this.scenerySystem.navigation);
+    this.treasures = new TreasureSystem(this, this.scenerySystem.navigation, this.gameManager.playerStats);
     this.events.on('presentation:dash', this.handleTreasureDash);
     const rawDamagePlayer = this.gameManager.damagePlayer.bind(this.gameManager);
     this.gameManager.damagePlayer = (amount, source) => {
@@ -845,7 +845,7 @@ export class GameScene extends Phaser.Scene {
       });
       return;
     }
-    if (this.chestSystem.update(deltaMs, this.player.position, this.gameManager, this.treasures.run.equipped)) {
+    if (this.chestSystem.update(deltaMs, this.player.position, this.gameManager)) {
       const eliteChest = this.chestSystem.consumeCollectedEliteChest();
       if (eliteChest && this.treasures.revealCache(eliteChest, this.player.position, this.player.radius)) {
         this.spawnFloatingNotice('Mothkeeper’s Pin · Follow the moth', eliteChest, '#efcbff');
@@ -989,18 +989,29 @@ export class GameScene extends Phaser.Scene {
   }
 
   private updateTreasureHud(): void {
-    const active = this.treasures.run.equipped && getTreasure(this.treasures.run.equipped);
     const boss = this.gameManager.bossSchedule.activeBoss;
-    let challenge = '';
-    if (boss === 'stag' && !this.awardedLegendaries.has('borrowed-herd-banner')) {
-      challenge = this.stag.legendaryChallengeComplete ? 'Herd dodged · Defeat Wonky'
-        : 'Treasure challenge · Dodge a full herd charge';
-    } else if (boss === 'buzzard' && !this.awardedLegendaries.has('autumn-hourglass')) {
-      challenge = this.buzzard.legendaryChallengeComplete ? 'Dives dodged · Defeat King Frankie'
-        : `Treasure challenge · Dodge dives ${this.buzzard.legendaryChallengeProgress}/2`;
+    if (boss === 'stag' && this.canOfferLegendary('borrowed-herd-banner')) {
+      this.uiManager.setTreasureStatus(this.stag.legendaryChallengeComplete ? 'Herd dodged · Defeat Wonky'
+        : 'Treasure challenge · Dodge a full herd charge');
+      return;
     }
-    const detail = [this.treasures.status(this.gameManager.elapsedMs), active ? challenge : ''].filter(Boolean).join(' · ');
-    this.uiManager.setTreasureStatus(active ? active.name : challenge, detail);
+    if (boss === 'buzzard' && this.canOfferLegendary('autumn-hourglass')) {
+      this.uiManager.setTreasureStatus(this.buzzard.legendaryChallengeComplete ? 'Dives dodged · Defeat King Frankie'
+        : `Treasure challenge · Dodge dives ${this.buzzard.legendaryChallengeProgress}/2`);
+      return;
+    }
+    const active = TREASURES.filter(treasure => this.treasures.run.has(treasure.id));
+    if (active.length === 1) {
+      const [treasure] = active;
+      this.uiManager.setTreasureStatus(treasure.name, this.treasures.status(treasure.id, this.gameManager.elapsedMs));
+    } else {
+      this.uiManager.setTreasureStatus(active.length ? `${active.length} Treasures` : '',
+        this.treasures.cachePosition ? 'Follow the moth' : '');
+    }
+  }
+
+  private canOfferLegendary(id: TreasureId): boolean {
+    return !this.awardedLegendaries.has(id) && !this.gameManager.playerStats.upgradeCounts[id];
   }
 
   /** Living Bark: the last leaf falling throws every nearby foe back and roots them. */
@@ -1034,7 +1045,7 @@ export class GameScene extends Phaser.Scene {
       if (schedule.defeat(bossId, this.gameManager.elapsedMs)) {
         const candidate = bossId === 'stag' && this.stag.legendaryChallengeComplete ? 'borrowed-herd-banner'
           : bossId === 'buzzard' && this.buzzard.legendaryChallengeComplete ? 'autumn-hourglass' : undefined;
-        const treasure = candidate && !this.awardedLegendaries.has(candidate) ? candidate : undefined;
+        const treasure = candidate && this.canOfferLegendary(candidate) ? candidate : undefined;
         if (treasure) this.awardedLegendaries.add(treasure);
         if (bossId === 'chief') {
           this.chestSystem.dropChest(enemy.position);
@@ -1081,9 +1092,9 @@ export class GameScene extends Phaser.Scene {
       if (acorn.damageSource === 'boss-direct') acorn.isDead = true;
     }
     this.bossSystem(next.id).spawnEncounter(this.player.position, this.enemies, next.healthMultiplier);
-    if (next.id === 'stag' && !this.awardedLegendaries.has('borrowed-herd-banner')) {
+    if (next.id === 'stag' && this.canOfferLegendary('borrowed-herd-banner')) {
       this.runEvents.announce('Legendary challenge: dodge a full herd charge, then defeat Wonky');
-    } else if (next.id === 'buzzard' && !this.awardedLegendaries.has('autumn-hourglass')) {
+    } else if (next.id === 'buzzard' && this.canOfferLegendary('autumn-hourglass')) {
       this.runEvents.announce('Legendary challenge: dodge two dives, then defeat King Frankie');
     }
     this.syncBattleMusic();
@@ -1154,33 +1165,26 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.levelUpDisplayed = true;
-    if (this.foundTreasure) {
-      const found = this.foundTreasure;
-      this.foundTreasure = undefined;
-      if (!this.practiceRun) marketProgress.discoverTreasure(found);
-      this.uiManager.showTreasureChoice(found, this.treasures.run.equipped, equip => {
-        if (equip) this.treasures.equip(found);
-        audioSystem.play(equip ? 'upgrade-pick' : 'ui-click');
-        this.levelUpDisplayed = false;
-        this.showLevelUpOnce();
-      });
-      return;
-    }
+    const chestTreasure = this.foundTreasure;
+    this.foundTreasure = undefined;
+    const stats = this.gameManager.playerStats;
     const bossReward = this.gameManager.upgradeSource === 'boss';
-    const bossChoices = bossReward ? this.upgradeSystem.getBossChoices(this.gameManager.playerStats) : [];
+    const bossChoices = bossReward ? this.upgradeSystem.getBossChoices(stats, chestTreasure) : [];
     const useBossChoices = bossReward && bossChoices.length > 0;
     const source = useBossChoices ? 'boss' : (bossReward ? 'chest' : this.gameManager.upgradeSource);
     const choices = useBossChoices
       ? bossChoices
-      : (this.reviewChoices ?? this.upgradeSystem.getChoices(this.gameManager.playerStats));
+      : (this.reviewChoices ?? this.upgradeSystem.getChoices(stats, chestTreasure));
     this.reviewChoices = undefined;
     if (choices.length === 0) {
       this.levelUpDisplayed = false;
       this.gameManager.resumeAfterUpgrade();
       return;
     }
+    if (!this.practiceRun && chestTreasure && choices.some(choice => choice.id === chestTreasure)) {
+      marketProgress.discoverTreasure(chestTreasure);
+    }
     const grewTo = this.gameManager.consumeCompanionGrowth();
-    const stats = this.gameManager.playerStats;
     const growth = grewTo === AWAKENING_RANK ? 'awakened at' : grewTo === MAX_COMPANION_RANK ? 'ascended at' : 'grew to';
     const note = grewTo
       ? `${COMPANION_NAMES[stats.companionId]} ${growth} rank ${grewTo}/${MAX_COMPANION_RANK} — ${describeCompanionRank(stats.companionId, grewTo, stats)}.`
@@ -1189,7 +1193,7 @@ export class GameScene extends Phaser.Scene {
       choices,
       (choice) => {
         audioSystem.play(isAbility(choice.id) && choice.rank === AWAKENING_RANK ? 'awakening' : 'upgrade-pick');
-        if (useBossChoices) this.upgradeSystem.applyBossUpgrade(choice, this.gameManager);
+        if (isBossAbility(choice.id)) this.upgradeSystem.applyBossUpgrade(choice, this.gameManager);
         else this.upgradeSystem.applyUpgrade(choice, this.gameManager.playerStats);
         this.abilities.sync(this.player.position, this.gameManager.wardStatus, this.gameManager.wardLeaves);
         this.levelUpDisplayed = false;
@@ -1205,7 +1209,7 @@ export class GameScene extends Phaser.Scene {
           : () => {
               if (!this.gameManager.consumeReroll()) return undefined;
               audioSystem.play('ui-click');
-              return this.upgradeSystem.getChoices(this.gameManager.playerStats);
+              return this.upgradeSystem.getChoices(stats, chestTreasure);
             },
         onSkip: () => {
           audioSystem.play('ui-click');

@@ -5,7 +5,7 @@ import { TREASURE_EFFECTS, type TreasureId } from '../config/treasures';
 import type { DealDamage } from '../core/CombatResolver';
 import type { SceneryNavigation } from '../core/SceneryNavigation';
 import { TreasureRun } from '../core/TreasureRun';
-import type { Vector2Like } from '../core/types';
+import type { PlayerStats, Vector2Like } from '../core/types';
 import type { EnemyController } from '../entities/EnemyController';
 import { distanceSq } from '../utils/math';
 
@@ -21,7 +21,7 @@ interface GhostHerd {
 }
 
 export class TreasureSystem {
-  readonly run = new TreasureRun();
+  readonly run: TreasureRun;
   private readonly art: Phaser.GameObjects.Graphics;
   private scarecrow?: { position: Vector2Like; until: number };
   private honeycomb?: { position: Vector2Like; until: number; steppedAway: boolean };
@@ -29,24 +29,18 @@ export class TreasureSystem {
   private herd?: GhostHerd;
   private leaves?: { position: Vector2Like; startedAt: number };
 
-  constructor(private readonly scene: Phaser.Scene, private readonly navigation: SceneryNavigation) {
+  constructor(private readonly scene: Phaser.Scene, private readonly navigation: SceneryNavigation,
+    stats: Pick<PlayerStats, 'upgradeCounts'>) {
+    this.run = new TreasureRun(stats);
     this.art = scene.add.graphics().setDepth(LOOK.depth.pickup + 1);
   }
 
-  equip(id: TreasureId): void {
-    if (this.run.equipped === id) return;
-    this.scarecrow = undefined;
-    this.honeycomb = undefined;
-    this.cache = undefined;
-    this.clearHerd();
-    this.run.equip(id);
-  }
-
   dash(now: number, position: Vector2Like, direction: Vector2Like): void {
-    const action = this.run.dash(now);
-    if (action === 'scarecrow') {
+    const { scarecrow, herd } = this.run.dash(now);
+    if (scarecrow) {
       this.scarecrow = { position: { ...position }, until: now + TREASURE_EFFECTS.scarecrow.durationMs };
-    } else if (action === 'herd') {
+    }
+    if (herd) {
       this.clearHerd();
       const angle = Math.round(Math.atan2(direction.y, direction.x) / (Math.PI / 4)) * (Math.PI / 4);
       const walk = DOE_WALK_ANIMATION_BY_DIRECTION[`${Math.round(Math.cos(angle))},${Math.round(Math.sin(angle))}`];
@@ -69,7 +63,7 @@ export class TreasureSystem {
   }
 
   revealCache(chest: Vector2Like, player: Vector2Like, radius: number): boolean {
-    if (this.run.equipped !== 'mothkeepers-pin' || this.run.mothReleased) return false;
+    if (!this.run.has('mothkeepers-pin') || this.run.mothReleased) return false;
     const position = this.findDryGround(chest, [300, 230, 170, 105], radius,
       candidate => distanceSq(player, candidate) > 90 ** 2 && this.navigation.clear(player, candidate, radius));
     if (!position) return false;
@@ -80,8 +74,8 @@ export class TreasureSystem {
 
   get cachePosition(): Vector2Like | undefined { return this.cache?.position; }
 
-  status(now: number): string {
-    return this.cache ? 'Follow the moth' : this.run.status(now);
+  status(id: TreasureId, now: number): string {
+    return id === 'mothkeepers-pin' && this.cache ? 'Follow the moth' : this.run.status(id, now);
   }
 
   rewind(now: number, position: Vector2Like, radius: number, enemies: readonly EnemyController[]): Vector2Like | undefined {

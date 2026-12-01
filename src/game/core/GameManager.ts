@@ -423,7 +423,7 @@ export class GameManager {
       damage *= fromBoss ? encore.bossDamageMultiplier : encore.enemyDamageMultiplier;
     }
     const healthBefore = this.playerStats.health;
-    this.playerStats.health = Math.max(0, healthBefore - damage);
+    this.playerStats.health = Math.max(0, healthBefore - damage * BALANCE.combat.damageMultiplier);
     if (this.playerStats.health < healthBefore) {
       this.contactInvulnerableUntil = this.elapsedMs + BALANCE.player.contactInvulnerabilityMs;
     }

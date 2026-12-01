@@ -77,30 +77,77 @@ test('boss relic chests and explicit treasure rewards skip the random treasure r
   const cases = [
     [drops.addBoss(origin), undefined],
     [drops.addBoss(origin, 'autumn-hourglass'), 'autumn-hourglass'],
-    [drops.addChest(origin, undefined, 'borrowed-herd-banner'), 'borrowed-herd-banner']
+    [drops.addChest(origin, undefined, 'borrowed-herd-banner'), 'borrowed-herd-banner'],
+    [drops.addBoss(origin, 'autumn-hourglass'), undefined, { 'autumn-hourglass': 1 }],
+    [drops.addChest(origin, undefined, 'borrowed-herd-banner'), undefined, { 'borrowed-herd-banner': 1 }]
   ];
-  for (const [chest, treasure] of cases) {
-    assert.equal(drops.collectNearby(origin, game), chest);
+  for (const [chest, treasure, owned] of cases) {
+    assert.equal(drops.collectNearby(origin, game, owned), chest);
     assert.equal(chest.treasure, treasure);
     assert.equal(game.upgradeSource, chest.kind);
     game.resumeAfterUpgrade();
   }
 });
 
-test('treasure selection avoids the equipped item and immediately previous offer when possible', () => {
+test('treasure selection excludes owned items and avoids the previous offer when possible', () => {
   const drops = new ChestDrops(ground, () => 0);
   const game = new GameManager();
   drops.addChest(origin, 'elite');
-  const equipped = drops.collectNearby(origin, game).treasure;
-  assert.equal(getTreasure(equipped).rarity, 'rare');
+  const first = drops.collectNearby(origin, game).treasure;
+  assert.equal(getTreasure(first).rarity, 'rare');
   game.resumeAfterUpgrade();
   drops.addChest(origin, 'elite');
-  const replacement = drops.collectNearby(origin, game, equipped).treasure;
-  assert.notEqual(replacement, equipped);
-  assert.equal(getTreasure(replacement).rarity, 'rare');
+  const second = drops.collectNearby(origin, game).treasure;
+  assert.notEqual(second, first);
+  assert.equal(getTreasure(second).rarity, 'rare');
   game.resumeAfterUpgrade();
   drops.addChest(origin, 'elite');
-  assert.equal(drops.collectNearby(origin, game).treasure, equipped);
+  assert.equal(drops.collectNearby(origin, game, { [first]: 1 }).treasure, second);
+  game.resumeAfterUpgrade();
+  drops.addChest(origin, 'elite');
+  assert.equal(drops.collectNearby(origin, game, { [first]: 1, [second]: 1 }).treasure, undefined);
+  assert.equal(game.upgradeSource, 'chest');
+});
+
+test('a treasure is one of the three normal chest choices, survives reroll, and is learned once', () => {
+  const upgrades = new UpgradeSystem(seeded(238)), { playerStats } = new GameManager();
+  const treasureId = 'pocket-scarecrow';
+  assert.ok(upgrades.getChoices(playerStats).every(choice => !getTreasure(choice.id)));
+
+  const first = upgrades.getChoices(playerStats, treasureId);
+  const rerolled = upgrades.getChoices(playerStats, treasureId);
+  for (const choices of [first, rerolled]) {
+    assert.equal(choices.length, 3);
+    assert.equal(new Set(choices.map(choice => choice.id)).size, 3);
+    assert.deepEqual(choices.filter(choice => getTreasure(choice.id)).map(choice => choice.id), [treasureId]);
+  }
+  assert.equal(playerStats.upgradeCounts[treasureId] ?? 0, 0);
+
+  upgrades.applyUpgrade(rerolled.find(choice => choice.id === treasureId), playerStats);
+  upgrades.applyUpgrade(first.find(choice => choice.id === treasureId), playerStats);
+  assert.equal(playerStats.upgradeCounts[treasureId], 1);
+  assert.equal(upgrades.getChoices(playerStats, treasureId).length, 3);
+  assert.ok(upgrades.getChoices(playerStats, treasureId).every(choice => !getTreasure(choice.id)));
+});
+
+test('a boss treasure fills one relic choice and is still offered when the relics are maxed', () => {
+  const upgrades = new UpgradeSystem(seeded(239)), { playerStats } = new GameManager();
+  const treasureId = 'autumn-hourglass';
+  const relics = upgrades.getBossChoices(playerStats).map(choice => choice.id);
+  const mixed = upgrades.getBossChoices(playerStats, treasureId);
+  assert.equal(mixed.length, 3);
+  assert.equal(new Set(mixed.map(choice => choice.id)).size, 3);
+  assert.equal(mixed.filter(choice => relics.includes(choice.id)).length, 2);
+  assert.deepEqual(mixed.filter(choice => getTreasure(choice.id)).map(choice => choice.id), [treasureId]);
+
+  for (const relic of relics) playerStats.bossAbilityRanks[relic] = 3;
+  const remaining = upgrades.getBossChoices(playerStats, treasureId);
+  assert.equal(remaining.length, 3);
+  const treasure = remaining.find(choice => choice.id === treasureId);
+  assert.ok(treasure);
+  upgrades.applyUpgrade(treasure, playerStats);
+  assert.equal(playerStats.upgradeCounts[treasureId], 1);
+  assert.ok(upgrades.getBossChoices(playerStats, treasureId).every(choice => !getTreasure(choice.id)));
 });
 
 test('placement stays nearby on reachable ground, inside arena edges, without overlapping chests', () => {

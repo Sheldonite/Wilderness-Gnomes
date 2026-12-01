@@ -8,8 +8,8 @@ Either wanderer can take either arm. Both fire automatically at the nearest foe.
 
 | Arm | Cadence | Damage | Unique shot |
 | --- | --- | --- | --- |
-| Spell Charm | 850 ms | 18 | Bouncing bolts once Ricochet Charm is taken |
-| Heartwood Crossbow | 1150 ms | 28 | Quarrels already punch through one extra foe, keeping 80% damage |
+| Spell Charm | 850 ms | 36 | Bouncing bolts once Ricochet Charm is taken |
+| Heartwood Crossbow | 1150 ms | 56 | Quarrels already punch through one extra foe, keeping 80% damage |
 
 Crossbow quarrels are faster and travel farther. Split Charm, Sharper Spell and Quicker Hex still apply; their cards read Honed Quarrels, Swift String and Twin Quarrels during a crossbow run. Ricochet Charm adds further pierce-throughs instead of bounces.
 
@@ -18,8 +18,8 @@ Crossbow quarrels are faster and travel farther. Split Charm, Sharper Spell and 
 | Ricochet Charm | One additional target | Two additional targets | Three additional targets |
 | Firefly Orbit | Two fireflies | Three fireflies | Four fireflies |
 | Bramble Snare | 35% slow for 2 seconds | 45% for 2.5 seconds | 55% for 3 seconds |
-| Spore Trail | 6 damage per second | 9 damage per second | 12 damage per second |
-| Acorn Shower | 24 damage, radius 60 | 32 damage, radius 75 | 40 damage, radius 90 |
+| Spore Trail | 12 damage per second | 18 damage per second | 24 damage per second |
+| Acorn Shower | 48 damage, radius 60 | 64 damage, radius 75 | 80 damage, radius 90 |
 | Barkskin Ward | 18-second recharge | 14-second recharge | 10-second recharge |
 | Woodland Magnet | Every 10 seconds, range 450 | Every 8 seconds, range 600 | Every 6 seconds, range 750 |
 
@@ -29,7 +29,7 @@ The complete values, names and card descriptions live in `src/game/config/abilit
 
 - Spell bolts retain their original lifetime and damage scaling from Sharper Spell. Every bounce finds the nearest unhit living target within 220 pixels and retains 70% of the previous hit’s damage. Split Charm bolts have independent hit histories.
 - Crossbow quarrels keep their original lifetime and Honed Quarrels damage. They continue in a straight line after each hit, retain 80% damage, and stop when extra pierce-throughs are spent. Native pierce is one extra foe; Ricochet Charm ranks add more. Twin Quarrels have independent hit histories.
-- Fireflies complete their radius-72 orbit every three seconds, dealing 8 damage at most once per enemy every half second across the entire orbit.
+- Fireflies complete their radius-72 orbit every three seconds, dealing 16 damage at most once per enemy every half second across the entire orbit.
 - Roots cast every five seconds at a target within 420 pixels, cover radius 90, and slow only enemies currently inside. They do not create collision obstacles.
 - Moving at least 24 pixels permits a mushroom patch every 0.75 seconds. Up to four radius-44 patches last three seconds each. Overlap uses the strongest patch, without multiplying damage. Half-second ticks include the final fraction of a patch’s lifetime.
 - Acorns cast every four seconds at a target within 420 pixels. The visible 0.45-second warning stays at the original location, even if the target moves or dies.
@@ -37,7 +37,7 @@ The complete values, names and card descriptions live in `src/game/config/abilit
 - Magnet pulses tag existing nearby crystals; those crystals travel at 600 pixels per second until collected. XP is awarded through normal collection, with surplus XP processed one level-up choice at a time.
 - Mystery can chain one extra pounce at rank 1. Her rank-5 and rank-10 milestones let her chain more pounces. Each new target must be a living enemy she has yet to hit in the chain, within 180 pixels of Mystery and within her pounce range from the player.
 
-All damage sources use the same defeat gate, and enemy destruction is deferred until the end of combat processing. Timers use gameplay time. Pausing, level-up selection, game over and the sprite debugger freeze simulation and presentation. Restart constructs fresh ranks, timers, hit histories and objects.
+Combat applies the global 2× damage multiplier once to every hit in either direction. All damage to foes uses the same defeat gate, and enemy destruction is deferred until the end of combat processing. Timers use gameplay time. Pausing, level-up selection, game over and the sprite debugger freeze simulation. Restart constructs fresh ranks, timers, hit histories and objects.
 
 The renderer reuses its graphics and four firefly images, caps transient ability bursts at six, and keeps gameplay objects independent of visual-effect capacity. Reduced motion preserves attack trajectories, warning durations and damage while simplifying decorative flicker, falling motion and expanding rings. Existing character image files, enemy scaling and XP thresholds are unchanged.
 

@@ -179,7 +179,7 @@ test('Living Bark and Heartwood hold their leaves, regrow one at a time, and bur
     }
     assert.equal(manager.wardStatus, 'recharging');
     manager.damagePlayer(10, 'contact');
-    assert.equal(manager.playerStats.health, 90, 'bare bark no longer blocks');
+    assert.equal(manager.playerStats.health, 80, 'bare bark no longer blocks');
     manager.update(ABILITIES.ward.rechargeMs[rank]);
     assert.ok(manager.wardLeaves >= 1, 'a leaf regrew');
     assert.equal(manager.bark.burstDamage, bark.burstDamage);

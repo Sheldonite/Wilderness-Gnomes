@@ -1,3 +1,4 @@
+import { displayDamage } from './combatDisplay';
 import type { BossAbilityId, UpgradeId } from '../core/types';
 
 export const BOSS_ABILITY_IDS: BossAbilityId[] = ['crownfire', 'stormcall', 'phoenix-heart'];
@@ -14,7 +15,7 @@ export function bossPower(id: BossAbilityId, rank: number) {
 }
 export function describeBossAbility(id: BossAbilityId, rank: number): string {
   const p = bossPower(id, rank);
-  if (id === 'crownfire') return `Every ${p.cooldownMs / 1000}s, unleash a ring of fire for ${p.damage} damage within ${p.radius} pixels.`;
-  if (id === 'stormcall') return `Every ${p.cooldownMs / 1000}s, chain lightning through ${p.targets} distinct foes for ${p.damage} damage each.`;
-  return `Every ${p.cooldownMs / 1000}s, restore ${p.heal} health and release a phoenix pulse for ${p.damage} damage within ${p.radius} pixels.`;
+  if (id === 'crownfire') return `Every ${p.cooldownMs / 1000}s, unleash a ring of fire for ${displayDamage(p.damage)} damage within ${p.radius} pixels.`;
+  if (id === 'stormcall') return `Every ${p.cooldownMs / 1000}s, chain lightning through ${p.targets} distinct foes for ${displayDamage(p.damage)} damage each.`;
+  return `Every ${p.cooldownMs / 1000}s, restore ${p.heal} health and release a phoenix pulse for ${displayDamage(p.damage)} damage within ${p.radius} pixels.`;
 }

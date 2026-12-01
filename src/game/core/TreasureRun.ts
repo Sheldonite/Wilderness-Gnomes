@@ -1,8 +1,7 @@
 import { TREASURE_EFFECTS, type TreasureId } from '../config/treasures';
-import type { Vector2Like } from './types';
+import type { PlayerStats, Vector2Like } from './types';
 
 export class TreasureRun {
-  equipped: TreasureId | null = null;
   crystals = 0;
   mothReleased = false;
   hourglassSpent = false;
@@ -11,42 +10,37 @@ export class TreasureRun {
   private herdReadyAt = 0;
   private readonly footsteps: { at: number; position: Vector2Like }[] = [];
 
-  equip(id: TreasureId): void {
-    if (this.equipped === id) return;
-    this.equipped = id;
-    this.crystals = 0;
-    this.footsteps.length = 0;
+  constructor(private readonly stats: Pick<PlayerStats, 'upgradeCounts'>) {}
+
+  has(id: TreasureId): boolean {
+    return (this.stats.upgradeCounts[id] ?? 0) > 0;
   }
 
-  dash(now: number): 'scarecrow' | 'herd' | undefined {
-    if (this.equipped === 'pocket-scarecrow' && now >= this.scarecrowReadyAt) {
-      this.scarecrowReadyAt = now + TREASURE_EFFECTS.scarecrow.cooldownMs;
-      return 'scarecrow';
-    }
-    if (this.equipped === 'borrowed-herd-banner' && now >= this.herdReadyAt) {
-      this.herdReadyAt = now + TREASURE_EFFECTS.herd.cooldownMs;
-      return 'herd';
-    }
-    return undefined;
+  dash(now: number): { scarecrow: boolean; herd: boolean } {
+    const scarecrow = this.has('pocket-scarecrow') && now >= this.scarecrowReadyAt;
+    const herd = this.has('borrowed-herd-banner') && now >= this.herdReadyAt;
+    if (scarecrow) this.scarecrowReadyAt = now + TREASURE_EFFECTS.scarecrow.cooldownMs;
+    if (herd) this.herdReadyAt = now + TREASURE_EFFECTS.herd.cooldownMs;
+    return { scarecrow, herd };
   }
 
   dropHoneycomb(now: number): boolean {
-    if (this.equipped !== 'honeycomb-jar' || now < this.honeycombReadyAt) return false;
+    if (!this.has('honeycomb-jar') || now < this.honeycombReadyAt) return false;
     this.honeycombReadyAt = now + TREASURE_EFFECTS.honeycomb.cooldownMs;
     return true;
   }
 
   noteCrystals(count: number): void {
-    if (this.equipped !== 'traveling-marionette') return;
+    if (!this.has('traveling-marionette')) return;
     this.crystals = Math.min(TREASURE_EFFECTS.marionette.crystals, this.crystals + count);
   }
 
   get echoReady(): boolean {
-    return this.equipped === 'traveling-marionette' && this.crystals >= TREASURE_EFFECTS.marionette.crystals;
+    return this.has('traveling-marionette') && this.crystals >= TREASURE_EFFECTS.marionette.crystals;
   }
 
   get rewindReady(): boolean {
-    return this.equipped === 'autumn-hourglass' && !this.hourglassSpent;
+    return this.has('autumn-hourglass') && !this.hourglassSpent;
   }
 
   noteSafePosition(now: number, position: Vector2Like): void {
@@ -71,15 +65,15 @@ export class TreasureRun {
     return recalled?.position;
   }
 
-  status(now: number): string {
-    switch (this.equipped) {
+  status(id: TreasureId, now: number): string {
+    if (!this.has(id)) return '';
+    switch (id) {
       case 'pocket-scarecrow': return cooldown(this.scarecrowReadyAt - now, 'Dash ready');
       case 'honeycomb-jar': return cooldown(this.honeycombReadyAt - now, 'Honeycomb ready');
       case 'traveling-marionette': return this.echoReady ? 'Echo ready' : `${this.crystals}/${TREASURE_EFFECTS.marionette.crystals} crystals`;
       case 'mothkeepers-pin': return this.mothReleased ? 'Detour spent' : 'Open an elite chest';
       case 'borrowed-herd-banner': return cooldown(this.herdReadyAt - now, 'Herd ready on dash');
       case 'autumn-hourglass': return this.rewindReady ? 'Rewind ready' : 'Rewind spent';
-      case null: return '';
     }
   }
 }

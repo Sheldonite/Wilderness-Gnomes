@@ -373,36 +373,28 @@ function setupDom({ coarse = false } = {}) {
   return { uiRoot, mockWindow, mockDocument, windowListeners, teardown };
 }
 
-test('treasure offers compare the equipped item and resolve choice or cache actions once', () => {
+test('the Mothkeeper cache resolves one reward and closes before granting it', () => {
   const dom = setupDom();
   try {
     const ui = new UIManager(new GameManager(), () => {}, CHARACTER, 'p.png', 'c.png');
     const choices = [];
     const choose = value => {
-      assert.equal(dom.uiRoot.querySelector('.treasure-panel'), null);
+      assert.equal(dom.uiRoot.querySelector('.treasure-cache-panel'), null);
       choices.push(value);
     };
 
-    ui.showTreasureChoice('traveling-marionette', 'pocket-scarecrow', choose);
-    const offer = dom.uiRoot.querySelector('.treasure-panel');
-    assert.match(offer.querySelector('.rarity-epic').textContent, /Traveling Marionette/);
-    assert.match(offer.querySelector('.rarity-rare').textContent, /Pocket Scarecrow/);
-    const swap = offer.querySelector('.primary-button');
-    assert.equal(dom.mockDocument.activeElement, swap);
-    swap.click();
-    swap.click();
-    assert.deepEqual(choices, [true]);
-
-    ui.showTreasureChoice('honeycomb-jar', null, choose);
-    dom.uiRoot.querySelector('.treasure-panel .text-button').click();
-    assert.deepEqual(choices, [true, false]);
-
     ui.showTreasureCache(choose);
-    assert.match(dom.uiRoot.querySelector('.treasure-panel .primary-button').textContent, /Restore 25 HP/);
-    const gold = dom.uiRoot.querySelector('.treasure-panel .text-button');
+    const restore = dom.uiRoot.querySelector('.treasure-cache-panel .primary-button');
+    assert.equal(dom.mockDocument.activeElement, restore);
+    assert.match(restore.textContent, /Restore 25 HP/);
+    const gold = dom.uiRoot.querySelector('.treasure-cache-panel .text-button');
     assert.match(gold.textContent, /Take 5 Gold/);
     gold.click();
-    assert.deepEqual(choices, [true, false, true]);
+    gold.click();
+    assert.deepEqual(choices, [true]);
+    ui.showTreasureCache(choose);
+    dom.uiRoot.querySelector('.treasure-cache-panel .primary-button').click();
+    assert.deepEqual(choices, [true, false]);
     ui.destroy();
   } finally {
     dom.teardown();
@@ -426,6 +418,52 @@ test('treasure HUD status stays visible alongside run updates and clears when re
     ui.setTreasureStatus('');
     assert.equal(treasure.hidden, true);
     assert.equal(treasure.textContent, '');
+    ui.destroy();
+  } finally {
+    dom.teardown();
+  }
+});
+
+test('single-pick treasures share upgrade choices, receipts, and build lists with abilities', () => {
+  const dom = setupDom();
+  try {
+    const game = new GameManager();
+    const stats = game.playerStats;
+    stats.abilityRanks['firefly-orbit'] = 1;
+    stats.abilityRanks['woodland-magnet'] = 1;
+    const upgrades = new UpgradeSystem(() => .5);
+    const ui = new UIManager(game, () => {}, CHARACTER, 'p.png', 'c.png');
+    const pick = choice => upgrades.applyUpgrade(choice, stats);
+    ui.showLevelUp(upgrades.getChoices(stats, 'traveling-marionette'), pick, 'chest');
+    assert.equal(dom.uiRoot.querySelectorAll('.upgrade-card').length, 3);
+    const epic = dom.uiRoot.querySelector('.upgrade-card.treasure-upgrade');
+    assert.ok(epic.classList.contains('rarity-epic'));
+    assert.match(epic.querySelector('.upgrade-category').textContent, /EPIC TREASURE/);
+    assert.match(epic.querySelector('.upgrade-identity').textContent, /Traveling Marionette/);
+    assert.match(epic.querySelector('.upgrade-description').textContent, /echo your next weapon volley/);
+    assert.equal(epic.querySelector('.upgrade-progress'), null);
+    epic.click();
+    assert.match(dom.uiRoot.querySelector('.upgrade-receipt').textContent, /Traveling Marionette.*Epic treasure.*echo your next weapon volley/s);
+
+    stats.bossAbilityRanks.crownfire = 3;
+    stats.bossAbilityRanks.stormcall = 3;
+    ui.showLevelUp(upgrades.getBossChoices(stats, 'autumn-hourglass'), pick, 'boss');
+    assert.equal(dom.uiRoot.querySelector('.upgrade-header h2').textContent, 'Boss rewards');
+    assert.equal(dom.uiRoot.querySelector('.upgrade-panel .panel-intro').textContent, 'Choose one upgrade.');
+    const build = dom.uiRoot.querySelector('.upgrade-owned-list');
+    assert.match(build.textContent, /Traveling Marionette.*Epic treasure/s);
+    assert.doesNotMatch(build.querySelector('.treasure-upgrade').textContent, /1×/);
+    const bossChoices = dom.uiRoot.querySelectorAll('.upgrade-card');
+    const filler = bossChoices.find(card => !card.classList.contains('treasure-upgrade') && !card.classList.contains('boss-relic'));
+    assert.doesNotMatch(filler.querySelector('.upgrade-select').textContent, /Claim relic/);
+    assert.match(dom.uiRoot.querySelector('.boss-relic .upgrade-select').textContent, /Claim relic/);
+    dom.uiRoot.querySelector('.rarity-legendary.upgrade-card').click();
+
+    ui.showPaused(() => {}, () => {});
+    const journal = dom.uiRoot.querySelector('.ability-journal');
+    assert.match(journal.textContent, /Firefly Orbit.*Woodland Magnet/s);
+    assert.match(journal.textContent, /Traveling Marionette.*Epic treasure.*echo your next weapon volley/s);
+    assert.match(journal.textContent, /Autumn Hourglass.*Legendary treasure.*rewinding 3 seconds/s);
     ui.destroy();
   } finally {
     dom.teardown();

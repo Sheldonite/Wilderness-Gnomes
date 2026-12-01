@@ -1,10 +1,11 @@
 import { BALANCE } from '../config/balance';
 import { isBossAbility } from '../config/bossAbilities';
+import { displayDamage } from '../config/combatDisplay';
 import { ownedUpgrades, upgradeRank, upgradeName, upgradeBenefit, upgradePreview, upgradeSummary, upgradeChanges, isAbility, isRanked, upgradeMaxRank } from '../core/UpgradeProgress';
 import type { GameManager } from '../core/GameManager';
 import type { HudSnapshot, UpgradeDefinition, UpgradeId, UpgradeSource } from '../core/types';
 import type { PlayerCharacterDefinition } from '../config/playerCharacters';
-import { getTreasure, TREASURE_EFFECTS, type TreasureId } from '../config/treasures';
+import { getTreasure, TREASURE_EFFECTS, type TreasureRarity } from '../config/treasures';
 import { formatTime } from '../utils/math';
 import { icon, UPGRADE_ICONS } from './icons';
 import { ABILITY_IDS, ABILITY_NAMES, ASCENSION_RANK, AWAKENING_RANK, describeAbility, MAX_ABILITY_RANK, tierName } from '../config/abilities';
@@ -44,6 +45,10 @@ const UPGRADE_PIXEL_ICONS = [
 function upgradePixelIcon(name: string): string {
   const index = Math.max(0, UPGRADE_PIXEL_ICONS.indexOf(name));
   return `<span class="upgrade-pixel-icon" aria-hidden="true" style="--icon-index:${index}"></span>`;
+}
+
+function treasureLabel(rarity: TreasureRarity): string {
+  return `${rarity[0].toUpperCase()}${rarity.slice(1)} treasure`;
 }
 
 export class UIManager {
@@ -379,7 +384,12 @@ export class UIManager {
     const owned = ownedUpgrades(stats);
     if (owned.length) list.insertAdjacentHTML('beforeend', `<div class="ability-journal" role="region" tabindex="0" aria-label="Your upgrades">${owned.map(id => {
       const journalIcon = WEAPON_STAT_UPGRADES[stats.weaponId]?.[id]?.icon ?? UPGRADE_ICONS[id];
-      return `<div class="journal-ability"><span class="journal-icon">${icon(journalIcon)}</span><span><strong>${upgradeName(id, stats)}</strong><small>${isRanked(id) ? `Rank ${upgradeRank(id, stats)} of ${upgradeMaxRank(id)}${isBossAbility(id) ? ' · BOSS RELIC' : upgradeRank(id, stats) === MAX_ABILITY_RANK ? ' · ASCENDED' : upgradeRank(id, stats) >= 5 ? ' · AWAKENED' : ''}` : `Upgraded ${upgradeRank(id, stats)} times`}</small><span class="journal-description">${upgradeBenefit(id, stats)}</span></span></div>`;
+      const treasure = getTreasure(id);
+      const rank = upgradeRank(id, stats);
+      const progress = treasure ? treasureLabel(treasure.rarity) : isRanked(id)
+        ? `Rank ${rank} of ${upgradeMaxRank(id)}${isBossAbility(id) ? ' · BOSS RELIC' : rank === MAX_ABILITY_RANK ? ' · ASCENDED' : rank >= 5 ? ' · AWAKENED' : ''}`
+        : `Upgraded ${rank} times`;
+      return `<div class="journal-ability${treasure ? ` treasure-upgrade rarity-${treasure.rarity}` : ''}"><span class="journal-icon">${icon(journalIcon)}</span><span><strong>${upgradeName(id, stats)}</strong><small>${progress}</small><span class="journal-description">${upgradeBenefit(id, stats)}</span></span></div>`;
     }).join('')}</div>`);
     this.addButton(list, 'Back to the woods', onResume, true);
     this.addButton(list, 'Main Menu', onMainMenu, false);
@@ -399,43 +409,18 @@ export class UIManager {
     this.syncStatusStripVisibility();
   }
 
-  showTreasureChoice(found: TreasureId, equipped: TreasureId | null, onChoose: (equip: boolean) => void): void {
-    const treasure = getTreasure(found);
-    if (!treasure) { onChoose(false); return; }
-    const current = equipped ? getTreasure(equipped) : undefined;
-    const alreadyEquipped = current?.id === treasure.id;
-    const instruction = alreadyEquipped ? 'This treasure is already equipped.'
-      : 'You can carry one treasure during this run.';
-    const list = this.createOverlay('Treasure found', instruction, 'WOODLAND TREASURE', 'chest', 'treasure-panel');
-    const card = (item: typeof treasure, status: string) => `
-      <article class="treasure-offer rarity-${item.rarity}">
-        <p class="treasure-offer-rarity">${status} · ${this.escapeHtml(item.rarity)}</p>
-        <h3>${this.escapeHtml(item.name)}</h3>
-        <p>${this.escapeHtml(item.description)}</p>
-      </article>`;
-    list.insertAdjacentHTML('beforeend', `<div class="treasure-offers">${card(treasure, alreadyEquipped ? 'Equipped' : 'Found')}${current && !alreadyEquipped ? card(current, 'Equipped') : ''}</div>`);
-    if (alreadyEquipped) this.addTreasureChoices(list, 'Continue', undefined, () => onChoose(false));
-    else this.addTreasureChoices(list, current ? 'Swap treasure' : 'Equip treasure', current ? 'Keep current treasure' : 'Leave treasure', onChoose);
-  }
-
   showTreasureCache(onChoose: (gold: boolean) => void): void {
-    const list = this.createOverlay('Hidden cache', 'Choose one reward.', 'WOODLAND CACHE', 'chest', 'treasure-panel');
+    const list = this.createOverlay('Hidden cache', 'Choose one reward.', 'WOODLAND CACHE', 'chest', 'treasure-cache-panel');
     const { heal, gold } = TREASURE_EFFECTS.moth;
-    this.addTreasureChoices(list, `Restore ${heal} HP`, `Take ${gold} Gold`, restore => onChoose(!restore));
-  }
-
-  private addTreasureChoices(list: Element, primaryLabel: string, secondaryLabel: string | undefined, onChoose: (primary: boolean) => void): void {
     const overlay = this.overlay;
-    const choose = (primary: boolean) => {
+    const choose = (takeGold: boolean) => {
       if (this.overlay !== overlay) return;
       this.clearOverlay();
-      onChoose(primary);
+      onChoose(takeGold);
     };
-    const actions = document.createElement('div');
-    actions.className = 'treasure-actions';
-    this.addButton(actions, primaryLabel, () => choose(true), true);
-    if (secondaryLabel) this.addButton(actions, secondaryLabel, () => choose(false), false);
-    list.append(actions);
+    list.classList.add('treasure-cache-actions');
+    this.addButton(list, `Restore ${heal} HP`, () => choose(false), true);
+    this.addButton(list, `Take ${gold} Gold`, () => choose(true), false);
     this.focusFirst();
   }
 
@@ -447,8 +432,9 @@ export class UIManager {
     actions?: LevelUpActions
   ): void {
     const boss = source === 'boss', chest = source === 'chest';
-    const list = this.createOverlay(boss ? 'Boss relics' : chest ? 'Treasure found' : 'Level up',
-      `Choose one ${boss ? 'relic' : 'upgrade'}.`,
+    const mixedBossRewards = boss && choices.some(choice => !isBossAbility(choice.id));
+    const list = this.createOverlay(boss ? (mixedBossRewards ? 'Boss rewards' : 'Boss relics') : chest ? 'Treasure found' : 'Level up',
+      `Choose one ${boss && !mixedBossRewards ? 'relic' : 'upgrade'}.`,
       boss ? 'BOSS DEFEATED' : chest ? 'FREE UPGRADE' : `LEVEL ${this.gameManager.level}`, boss ? 'crownfire' : chest ? 'chest' : 'star', 'upgrade-panel');
     const panel = list.parentElement!;
     const overlay = this.overlay!;
@@ -465,8 +451,10 @@ export class UIManager {
       list.innerHTML = '';
       currentChoices.forEach(choice => {
         const id = choice.id;
+        const treasure = getTreasure(id);
         const progress = upgradePreview(choice, stats);
         const ability = isAbility(id);
+        const relic = isBossAbility(id);
         const awakening = ability && progress.next === AWAKENING_RANK;
         const ascension = ability && progress.next === ASCENSION_RANK;
         const name = upgradeName(id, stats);
@@ -474,7 +462,8 @@ export class UIManager {
         const button = document.createElement('button');
         button.type = 'button';
         button.className = `upgrade-card ${progress.current ? 'owned-upgrade' : 'new-upgrade'}`;
-        if (isBossAbility(id)) button.classList.add('boss-relic');
+        if (treasure) button.classList.add('treasure-upgrade', `rarity-${treasure.rarity}`);
+        if (relic) button.classList.add('boss-relic');
         if (awakening) button.classList.add('is-awakening');
         if (ascension) button.classList.add('is-ascension');
         if (rerolled) button.classList.add('is-rerolled');
@@ -483,16 +472,17 @@ export class UIManager {
           ?? UPGRADE_ICONS[id];
         const summary = upgradeSummary(choice, stats);
         const changes = progress.current ? upgradeChanges(choice, stats) : '';
-        const category = ascension ? 'ASCENSION' : awakening ? 'AWAKENING' : boss ? 'BOSS RELIC'
+        const category = treasure ? treasureLabel(treasure.rarity).toUpperCase()
+          : ascension ? 'ASCENSION' : awakening ? 'AWAKENING' : relic ? 'BOSS RELIC'
           : ability ? (progress.current ? 'ABILITY UPGRADE' : 'NEW ABILITY') : 'STAT UPGRADE';
-        const action = ascension ? 'Ascend ability' : awakening ? 'Awaken ability' : boss ? 'Claim relic'
+        const action = ascension ? 'Ascend ability' : awakening ? 'Awaken ability' : relic ? 'Claim relic'
           : ability && !progress.current ? 'Learn ability' : 'Choose upgrade';
         const pips = progress.capped ? Array.from({ length: progress.maxRank }, (_, i) => {
           const rank = i + 1;
           return `<i class="${rank <= progress.current ? 'filled' : rank === progress.next ? 'next' : ''}"></i>`;
         }).join('') : '';
         const fromRank = progress.current ? `<span class="upgrade-rank-from">${progress.current} &rarr;</span>` : '';
-        const rankDisplay = progress.capped
+        const rankDisplay = treasure ? '' : progress.capped
           ? `<span class="upgrade-rank"><small>Rank</small>${fromRank}<b class="upgrade-rank-value">${progress.next}/${progress.maxRank}</b></span><span class="rank-pips" aria-hidden="true">${pips}</span>`
           : `<span class="upgrade-rank"><small>Picks</small><b class="upgrade-pick-value">${progress.next}×</b></span>`;
         button.title = choice.description;
@@ -500,7 +490,7 @@ export class UIManager {
           <span class="upgrade-category">${category}</span>
           <span class="upgrade-art">${upgradePixelIcon(artIcon)}${awakening ? '<span class="upgrade-awakening-flames" aria-hidden="true"><i></i><i></i><i></i></span>' : ''}</span>
           <span class="upgrade-identity"><strong>${milestoneName ?? name}</strong>${milestoneName ? `<span class="upgrade-base-name">${name}</span>` : ''}</span>
-          <span class="upgrade-progress">${rankDisplay}</span>
+          ${rankDisplay ? `<span class="upgrade-progress">${rankDisplay}</span>` : ''}
           <span class="upgrade-description">${this.escapeHtml(summary)}</span>
           ${changes ? `<span class="upgrade-changes">${changes.split(' · ').map(change => `<span>${this.escapeHtml(change.replace(': ', ' ').replace(' → ', '→'))}</span>`).join('')}</span>` : ''}
           <span class="upgrade-select">${action}<span class="upgrade-caret" aria-hidden="true"></span></span>`;
@@ -510,9 +500,13 @@ export class UIManager {
           this.clearOverlay();
           onChoose(choice);
           this.refreshBuild();
-          const rankLabel = progress.capped ? `Rank ${progress.next}/${progress.maxRank}` : `Upgrade ${progress.next}`;
-          if (ascension) this.showReceipt(milestoneName ?? name, `${rankLabel} · ${this.escapeHtml(summary)}`, true);
-          else this.showReceipt(`${milestoneName ?? name} · ${rankLabel}`, `${progress.before} &rarr; ${progress.after}`);
+          if (treasure) {
+            this.showReceipt(`${name} · ${treasureLabel(treasure.rarity)}`, this.escapeHtml(summary));
+          } else {
+            const rankLabel = progress.capped ? `Rank ${progress.next}/${progress.maxRank}` : `Upgrade ${progress.next}`;
+            if (ascension) this.showReceipt(milestoneName ?? name, `${rankLabel} · ${this.escapeHtml(summary)}`, true);
+            else this.showReceipt(`${milestoneName ?? name} · ${rankLabel}`, `${progress.before} &rarr; ${progress.after}`);
+          }
         });
         list.append(button);
       });
@@ -572,7 +566,13 @@ export class UIManager {
 
     const owned = ownedUpgrades(stats);
     if (owned.length) {
-      panel.insertAdjacentHTML('beforeend', `<div class="upgrade-owned-list" aria-label="Already in your build"><strong>Your build</strong>${owned.map(id => `<span>${upgradeName(id, stats)} <b>${upgradeRank(id, stats)}${isRanked(id) ? `/${upgradeMaxRank(id)}` : '×'}</b></span>`).join('')}</div>`);
+      const entries = owned.map(id => {
+        const treasure = getTreasure(id);
+        const name = upgradeName(id, stats);
+        if (treasure) return `<span class="treasure-upgrade rarity-${treasure.rarity}">${name} <b>${treasureLabel(treasure.rarity)}</b></span>`;
+        return `<span>${name} <b>${upgradeRank(id, stats)}${isRanked(id) ? `/${upgradeMaxRank(id)}` : '×'}</b></span>`;
+      });
+      panel.insertAdjacentHTML('beforeend', `<div class="upgrade-owned-list" aria-label="Already in your build"><strong>Your build</strong>${entries.join('')}</div>`);
     }
     panel.focus({ preventScroll: true });
   }
@@ -956,7 +956,7 @@ export class UIManager {
     const growth = fullyGrown ? 'Fully grown' : `Grows at level ${levelForCompanionRank(stats.companionRank + 1)}`;
     this.query('.companion-rank').textContent = rank;
     const featherCap = fullyGrown ? BALANCE.companion.frankieAscendedFeatherCap : BALANCE.companion.frankieFeatherCap;
-    const feather = stats.hasFrankieCompanion ? ` · +${Math.min(featherCap, stats.frankieFeatherBonus)} feather damage` : '';
+    const feather = stats.hasFrankieCompanion ? ` · +${displayDamage(Math.min(featherCap, stats.frankieFeatherBonus))} feather damage` : '';
     const detail = `${describeCompanionRank(stats.companionId, stats.companionRank, stats)}${feather}`;
     this.query('.companion-detail').textContent = `${growth} · ${detail}`;
     this.query('.companion-pips').innerHTML = Array.from({ length: MAX_COMPANION_RANK }, (_, i) => `<i${i < stats.companionRank ? ' class="on"' : ''}></i>`).join('');

@@ -1,8 +1,11 @@
+import type { TreasureId } from '../config/treasures';
+
 export type GameRunState = 'Start' | 'Playing' | 'Paused' | 'LevelUpPaused' | 'GameOver';
 
 export type UpgradeId =
   | AbilityId
   | BossAbilityId
+  | TreasureId
   | 'projectile-damage'
   | 'fire-rate'
   | 'move-speed'

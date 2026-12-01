@@ -1,3 +1,4 @@
+import { displayDamage } from './combatDisplay';
 import { BALANCE } from './balance';
 
 export function midnightSwatPower(rank: number) {
@@ -12,5 +13,5 @@ export function midnightSwatPower(rank: number) {
 
 export function describeMidnightSwat(rank: number): string {
   const p = midnightSwatPower(rank);
-  return `${p.damage} swat damage · ${p.range} reach · ${(p.cooldownMs / 1000).toFixed(3).replace(/0+$/, '')}s cooldown.${rank >= 10 ? ' Hits all around her.' : rank >= 5 ? ' Sweeps a wider arc.' : ''}`;
+  return `${displayDamage(p.damage)} swat damage · ${p.range} reach · ${(p.cooldownMs / 1000).toFixed(3).replace(/0+$/, '')}s cooldown.${rank >= 10 ? ' Hits all around her.' : rank >= 5 ? ' Sweeps a wider arc.' : ''}`;
 }

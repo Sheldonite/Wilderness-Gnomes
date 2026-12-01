@@ -55,5 +55,7 @@ export const UPGRADE_ICONS: Record<UpgradeId, string> = {
   'acorn-shower': 'acorn', 'barkskin-ward': 'shield', 'woodland-magnet': 'magnet',
   'projectile-damage': 'spell', 'fire-rate': 'clock', 'move-speed': 'boot',
   'max-health': 'heart', 'projectile-count': 'split',
-  'ribbon-sweep': 'ribbon', 'inspiring-shout': 'shout', 'dizzying-flurry': 'spin'
+  'ribbon-sweep': 'ribbon', 'inspiring-shout': 'shout', 'dizzying-flurry': 'spin',
+  'pocket-scarecrow': 'roots', 'honeycomb-jar': 'lantern', 'traveling-marionette': 'ribbon',
+  'mothkeepers-pin': 'firefly', 'borrowed-herd-banner': 'shout', 'autumn-hourglass': 'clock'
 };

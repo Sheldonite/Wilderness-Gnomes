@@ -1,3 +1,4 @@
+import { displayDamage } from './combatDisplay';
 import type { AbilityId, AbilityRank, AbilityRanks, PlayerCharacterId, WeaponId } from '../core/types';
 
 export const ABILITY_IDS: AbilityId[] = ['ricochet-charm', 'firefly-orbit', 'bramble-snare', 'spore-trail',
@@ -112,23 +113,23 @@ export function describeAwakening(id: AbilityId, rank: number, weaponId: WeaponI
       return `${name}: shots keep full damage on every bounce and reach ${ch.range} pixels. After the final hit they split into ${ch.splitCount} seeking bolts at ${pct(ch.splitDamage)}% damage.${again}`;
     }
     case 'firefly-orbit': { const s = c.firefly.swarm[t];
-      return `${name}: your ${c.firefly.count[rank]} fireflies leave orbit to hunt foes within ${s.huntRange} pixels, burning for ${s.damage} damage a touch, then drift back when nothing is near.`; }
+      return `${name}: your ${c.firefly.count[rank]} fireflies leave orbit to hunt foes within ${s.huntRange} pixels, burning for ${displayDamage(s.damage)} damage a touch, then drift back when nothing is near.`; }
     case 'bramble-snare': { const w = c.bramble.thornwall[t];
-      return `${name}: ${w.rings === 1 ? 'roots become a ring of thorns' : `every cast raises ${w.rings} rings of thorns`} that hold foes fast for ${w.rootMs / 1000}s, then slow them ${pct(c.bramble.slow[rank])}% for the rest of ${c.bramble.lifeMs[rank] / 1000}s. Foes inside take ${w.damagePerSecond} damage a second and thrown acorns cannot cross.`; }
+      return `${name}: ${w.rings === 1 ? 'roots become a ring of thorns' : `every cast raises ${w.rings} rings of thorns`} that hold foes fast for ${w.rootMs / 1000}s, then slow them ${pct(c.bramble.slow[rank])}% for the rest of ${c.bramble.lifeMs[rank] / 1000}s. Foes inside take ${displayDamage(w.damagePerSecond)} damage a second and thrown acorns cannot cross.`; }
     case 'spore-trail': { const b = c.spore.bloom[t];
-      return `${name}: patches deal ${c.spore.damagePerSecond[rank]} damage a second, linger ${b.lifeMs / 1000}s, and up to ${b.maxPatches} can grow at once. Any foe slain ${b.sproutReach ? `within ${b.sproutReach} pixels of` : 'inside'} a patch sprouts a fresh patch where it fell.`; }
+      return `${name}: patches deal ${displayDamage(c.spore.damagePerSecond[rank])} damage a second, linger ${b.lifeMs / 1000}s, and up to ${b.maxPatches} can grow at once. Any foe slain ${b.sproutReach ? `within ${b.sproutReach} pixels of` : 'inside'} a patch sprouts a fresh patch where it fell.`; }
     case 'acorn-shower': { const o = c.acorn.oak[t];
-      return `${name}: every ${o.cooldownMs / 1000}s a mighty acorn lands for ${c.acorn.damage[rank]} damage across ${c.acorn.radius[rank]} pixels, rolls onward for ${o.rollMs / 1000}s crushing everything in its path, then shatters into ${o.shardCount} ordinary acorns.`; }
+      return `${name}: every ${o.cooldownMs / 1000}s a mighty acorn lands for ${displayDamage(c.acorn.damage[rank])} damage across ${c.acorn.radius[rank]} pixels, rolls onward for ${o.rollMs / 1000}s crushing everything in its path, then shatters into ${o.shardCount} ordinary acorns.`; }
     case 'barkskin-ward': { const b = c.ward.bark[t];
-      return `${name}: the ward holds ${b.leaves} leaves, each blocking one hit, regrowing one every ${c.ward.rechargeMs[rank] / 1000}s. When the last leaf falls, a burst deals ${b.burstDamage} damage to every foe within ${b.burstRange} pixels, throws them back and roots them for ${b.rootMs / 1000}s.`; }
+      return `${name}: the ward holds ${b.leaves} leaves, each blocking one hit, regrowing one every ${c.ward.rechargeMs[rank] / 1000}s. When the last leaf falls, a burst deals ${displayDamage(b.burstDamage)} damage to every foe within ${b.burstRange} pixels, throws them back and roots them for ${b.rootMs / 1000}s.`; }
     case 'woodland-magnet': { const h = c.magnet.harvest[t];
       return `${name}: a constant wind draws every crystal within ${c.magnet.range[rank]} pixels to you. Each crystal adds ${h.bonusPerCrystal * 100}% projectile damage for ${h.durationMs / 1000}s, up to ${pct(h.maxBonus)}%${h.healPerCrystal ? `, and heals ${h.healPerCrystal}` : ''}.`; }
     case 'ribbon-sweep': { const y = c.ribbon.cyclone[t];
-      return `${name}: the ribbon whirls the whole way around you, out to ${y.range} pixels for ${c.ribbon.damage[rank]} damage, hurling foes back ${c.ribbon.knockback[rank]} pixels. A trailing echo strikes again ${y.echoMs / 1000}s later for ${pct(y.echoDamage)}% damage.`; }
+      return `${name}: the ribbon whirls the whole way around you, out to ${y.range} pixels for ${displayDamage(c.ribbon.damage[rank])} damage, hurling foes back ${c.ribbon.knockback[rank]} pixels. A trailing echo strikes again ${y.echoMs / 1000}s later for ${pct(y.echoDamage)}% damage.`; }
     case 'inspiring-shout': { const a = c.shout.anthem[t];
-      return `${name}: for ${c.shout.durationMs / 1000}s you attack ${pct(c.shout.attackSpeed[rank])}% faster and move ${pct(c.shout.moveSpeed[rank])}% faster, and the song mends ${a.healPerSecond} health a second. The opening note blasts every foe within ${a.waveRadius} pixels for ${a.waveDamage} damage.`; }
+      return `${name}: for ${c.shout.durationMs / 1000}s you attack ${pct(c.shout.attackSpeed[rank])}% faster and move ${pct(c.shout.moveSpeed[rank])}% faster, and the song mends ${a.healPerSecond} health a second. The opening note blasts every foe within ${a.waveRadius} pixels for ${displayDamage(a.waveDamage)} damage.`; }
     case 'dizzying-flurry': { const v = c.flurry.vortex[t];
-      return `${name}: the spin lasts ${v.durationMs / 1000}s, striking every ${c.flurry.tickMs / 1000}s for ${c.flurry.damage[rank]} damage within ${c.flurry.radius[rank]} pixels, dragging foes toward you and leaving them ${pct(v.slow)}% slower.`; }
+      return `${name}: the spin lasts ${v.durationMs / 1000}s, striking every ${c.flurry.tickMs / 1000}s for ${displayDamage(c.flurry.damage[rank])} damage within ${c.flurry.radius[rank]} pixels, dragging foes toward you and leaving them ${pct(v.slow)}% slower.`; }
   }
 }
 
@@ -145,14 +146,14 @@ export function describeAbility(id: AbilityId, rank: AbilityRank, weaponId: Weap
         : '';
       return `Shots bounce to ${rank} additional ${rank === 1 ? 'enemy' : 'enemies'}, retaining 70% damage each bounce.${weaponNote}`;
     }
-    case 'firefly-orbit': return `${ABILITIES.firefly.count[rank]} golden fireflies orbit you, dealing 8 contact damage. Each foe can be hit every 0.5s.`;
+    case 'firefly-orbit': return `${ABILITIES.firefly.count[rank]} golden fireflies orbit you, dealing ${displayDamage(ABILITIES.firefly.damage)} contact damage. Each foe can be hit every 0.5s.`;
     case 'bramble-snare': return `Every 5s, grow roots that slow foes by ${Math.round(ABILITIES.bramble.slow[rank] * 100)}% for ${ABILITIES.bramble.lifeMs[rank] / 1000}s.`;
-    case 'spore-trail': return `Moving leaves mushroom patches for 3s, dealing ${ABILITIES.spore.damagePerSecond[rank]} damage per second.`;
-    case 'acorn-shower': return `Every 4s, a falling acorn deals ${ABILITIES.acorn.damage[rank]} area damage within ${ABILITIES.acorn.radius[rank]} pixels.`;
+    case 'spore-trail': return `Moving leaves mushroom patches for 3s, dealing ${displayDamage(ABILITIES.spore.damagePerSecond[rank])} damage per second.`;
+    case 'acorn-shower': return `Every 4s, a falling acorn deals ${displayDamage(ABILITIES.acorn.damage[rank])} area damage within ${ABILITIES.acorn.radius[rank]} pixels.`;
     case 'barkskin-ward': return `Block a hit and gain 0.5s protection. The leafy shield recharges in ${ABILITIES.ward.rechargeMs[rank] / 1000}s.`;
     case 'woodland-magnet': return `Every ${ABILITIES.magnet.cooldownMs[rank] / 1000}s, draw XP crystals from ${ABILITIES.magnet.range[rank]} pixels away.`;
-    case 'ribbon-sweep': return `Every ${ABILITIES.ribbon.cooldownMs / 1000}s, sweep the ribbon staff through a wide arc ahead for ${ABILITIES.ribbon.damage[rank]} damage, throwing foes back ${ABILITIES.ribbon.knockback[rank]} pixels.`;
+    case 'ribbon-sweep': return `Every ${ABILITIES.ribbon.cooldownMs / 1000}s, sweep the ribbon staff through a wide arc ahead for ${displayDamage(ABILITIES.ribbon.damage[rank])} damage, throwing foes back ${ABILITIES.ribbon.knockback[rank]} pixels.`;
     case 'inspiring-shout': return `Every ${ABILITIES.shout.cooldownMs / 1000}s, call out for ${ABILITIES.shout.durationMs / 1000}s: attack ${Math.round(ABILITIES.shout.attackSpeed[rank] * 100)}% faster and move ${Math.round(ABILITIES.shout.moveSpeed[rank] * 100)}% faster.`;
-    case 'dizzying-flurry': return `Every ${ABILITIES.flurry.cooldownMs / 1000}s, spin the staff for ${ABILITIES.flurry.durationMs / 1000}s, hitting everything within ${ABILITIES.flurry.radius[rank]} pixels for ${ABILITIES.flurry.damage[rank]} damage every ${ABILITIES.flurry.tickMs / 1000}s.`;
+    case 'dizzying-flurry': return `Every ${ABILITIES.flurry.cooldownMs / 1000}s, spin the staff for ${ABILITIES.flurry.durationMs / 1000}s, hitting everything within ${ABILITIES.flurry.radius[rank]} pixels for ${displayDamage(ABILITIES.flurry.damage[rank])} damage every ${ABILITIES.flurry.tickMs / 1000}s.`;
   }
 }

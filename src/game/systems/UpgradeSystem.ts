@@ -1,7 +1,9 @@
 import { BALANCE } from '../config/balance';
 import { ABILITY_IDS, ABILITY_NAMES, ASCENSION_RANK, AWAKENING_RANK, MAX_ABILITY_RANK, abilityAllowed, describeAbility, rankUnlocked, tierName } from '../config/abilities';
-import { WEAPON_STAT_UPGRADES } from '../config/weapons';
+import { displayDamage } from '../config/combatDisplay';
+import { PROJECTILE_DAMAGE_UPGRADE, WEAPON_STAT_UPGRADES } from '../config/weapons';
 import { BOSS_ABILITY_IDS, BOSS_ABILITY_NAMES, MAX_BOSS_RANK, describeBossAbility, isBossAbility } from '../config/bossAbilities';
+import { getTreasure, type TreasureId } from '../config/treasures';
 import type { GameManager } from '../core/GameManager';
 import type { AbilityId, AbilityRank, PlayerStats, UpgradeDefinition } from '../core/types';
 
@@ -11,9 +13,9 @@ export class UpgradeSystem {
     {
       id: 'projectile-damage',
       title: 'Sharper Spell',
-      description: '+8 projectile damage',
+      description: `+${displayDamage(PROJECTILE_DAMAGE_UPGRADE)} projectile damage`,
       apply: (stats) => {
-        stats.projectileDamage += 8;
+        stats.projectileDamage += PROJECTILE_DAMAGE_UPGRADE;
       }
     },
     {
@@ -54,9 +56,10 @@ export class UpgradeSystem {
     },
   ];
 
-  getChoices(stats: PlayerStats): UpgradeDefinition[] {
+  getChoices(stats: PlayerStats, chestTreasure?: TreasureId): UpgradeDefinition[] {
     const pool = this.getAvailable(stats);
-    const choices: UpgradeDefinition[] = [];
+    const treasure = this.treasureChoice(stats, chestTreasure);
+    const choices: UpgradeDefinition[] = treasure ? [treasure] : [];
     const choose = (candidates: UpgradeDefinition[]) => {
       const picked = this.pickWeighted(candidates, stats);
       if (picked) choices.push(picked);
@@ -68,11 +71,7 @@ export class UpgradeSystem {
       if (!remaining.length) break;
       choose(remaining);
     }
-    for (let i = choices.length - 1; i > 0; i--) {
-      const j = Math.floor(this.random() * (i + 1));
-      [choices[i], choices[j]] = [choices[j], choices[i]];
-    }
-    return choices;
+    return this.shuffle(choices);
   }
 
   private pickWeighted(candidates: UpgradeDefinition[], stats: PlayerStats): UpgradeDefinition | undefined {
@@ -119,14 +118,20 @@ export class UpgradeSystem {
     return [...this.upgrades.filter(u => !u.isAvailable || u.isAvailable(stats)).map(u => this.flavor(u, stats)), ...abilities];
   }
 
-  getBossChoices(stats: PlayerStats): UpgradeDefinition[] {
-    return BOSS_ABILITY_IDS.filter(id => stats.bossAbilityRanks[id] < MAX_BOSS_RANK).map(id => {
+  getBossChoices(stats: PlayerStats, chestTreasure?: TreasureId): UpgradeDefinition[] {
+    const relics = BOSS_ABILITY_IDS.filter(id => stats.bossAbilityRanks[id] < MAX_BOSS_RANK).map(id => {
       const rank = (stats.bossAbilityRanks[id] + 1) as AbilityRank;
       return { id, rank, title: BOSS_ABILITY_NAMES[id], category: 'BOSS RELIC',
         description: `${describeBossAbility(id, rank)} Only boss chests can upgrade this ability.`,
         isAvailable: (s: PlayerStats) => s.bossAbilityRanks[id] === rank - 1,
         apply: (s: PlayerStats) => { s.bossAbilityRanks[id] = rank; } };
     });
+    const treasure = this.treasureChoice(stats, chestTreasure);
+    if (!treasure) return relics;
+    const slots = BALANCE.leveling.choices - 1;
+    const choices = this.shuffle(relics).slice(0, slots);
+    if (choices.length < slots) choices.push(...this.getChoices(stats).slice(0, slots - choices.length));
+    return this.shuffle([...choices, treasure]);
   }
 
   applyBossUpgrade(upgrade: UpgradeDefinition, game: GameManager): boolean {
@@ -137,6 +142,28 @@ export class UpgradeSystem {
     game.playerStats.upgradeCounts[offer.id] = (game.playerStats.upgradeCounts[offer.id] ?? 0) + 1;
     game.bossUpgradeAvailable = false;
     return true;
+  }
+
+  private treasureChoice(stats: PlayerStats, id?: TreasureId): UpgradeDefinition | undefined {
+    const treasure = id && getTreasure(id);
+    if (!treasure || stats.upgradeCounts[treasure.id]) return undefined;
+    return {
+      id: treasure.id,
+      title: treasure.name,
+      category: `${treasure.rarity.toUpperCase()} TREASURE`,
+      description: treasure.description,
+      isAvailable: s => !s.upgradeCounts[treasure.id],
+      // Treasure effects read the acquisition recorded by applyUpgrade.
+      apply: () => {}
+    };
+  }
+
+  private shuffle(choices: UpgradeDefinition[]): UpgradeDefinition[] {
+    for (let i = choices.length - 1; i > 0; i--) {
+      const j = Math.floor(this.random() * (i + 1));
+      [choices[i], choices[j]] = [choices[j], choices[i]];
+    }
+    return choices;
   }
 
   private flavor(upgrade: UpgradeDefinition, stats: PlayerStats): UpgradeDefinition {

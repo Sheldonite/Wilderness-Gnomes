@@ -79,27 +79,29 @@ export class ChestDrops {
     }
   }
 
-  collectNearby(player: Vector2Like, game: GameManager, equipped?: TreasureId | null): ChestDrop | undefined {
+  collectNearby(player: Vector2Like, game: GameManager, owned: Partial<Record<TreasureId, number>> = {}): ChestDrop | undefined {
     if (game.state !== 'Playing') return;
     const index = this.chests.findIndex(chest => distanceSq(chest.position, player) <= BALANCE.chest.collectRange ** 2 &&
       this.navigation.clear(player, chest.position, BALANCE.player.radius));
     if (index < 0 || !game.openChestUpgrade(this.chests[index].kind)) return;
     const [chest] = this.chests.splice(index, 1);
-    if (chest.kind === 'chest' && !chest.treasure) {
-      const treasure = this.rollTreasure(equipped);
+    if (chest.treasure) {
+      if (owned[chest.treasure]) delete chest.treasure;
+    } else if (chest.kind === 'chest') {
+      const treasure = this.rollTreasure(owned);
       if (treasure) chest.treasure = treasure;
     }
     return chest;
   }
 
-  private rollTreasure(equipped?: TreasureId | null): TreasureId | undefined {
+  private rollTreasure(owned: Partial<Record<TreasureId, number>>): TreasureId | undefined {
     const roll = this.random();
     const drop = TREASURE_DROPS.find(entry => roll < entry.upperBound);
     if (!drop) return undefined;
-    const { pool } = drop;
-    const replacements = pool.filter(treasure => treasure.id !== equipped);
-    const fresh = replacements.filter(treasure => treasure.id !== this.lastTreasure);
-    const candidates = fresh.length ? fresh : replacements.length ? replacements : pool;
+    const available = drop.pool.filter(treasure => !owned[treasure.id]);
+    if (!available.length) return undefined;
+    const fresh = available.filter(treasure => treasure.id !== this.lastTreasure);
+    const candidates = fresh.length ? fresh : available;
     this.lastTreasure = candidates[Math.floor(this.random() * candidates.length)]?.id;
     return this.lastTreasure;
   }

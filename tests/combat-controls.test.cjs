@@ -414,6 +414,52 @@ test('PlayerController supports Arrow keys, Woodland Dash burst/cooldown/i-frame
   assert.equal(player.sprite.alpha, 1, 'sprite alpha restores cleanly when invulnerability ends');
 });
 
+test('player death keeps the ground position, drops the arm, and emits one impact', () => {
+  const { load, createMockScene } = createHarness();
+  const { PlayerController } = load('src/game/entities/PlayerController.ts');
+  const { getPlayerCharacter } = load('src/game/config/playerCharacters.ts');
+  const { scene, created, events } = createMockScene();
+  const player = new PlayerController(scene, { weaponId: 'crossbow' }, getPlayerCharacter(), 200, 300);
+  const [arm] = created.images;
+  player.sprite.frame = { name: 'last-frame' };
+  player.sprite.setFlipX(true).setAlpha(0.35);
+
+  assert.equal(player.updateDeath(0), false);
+  const pose = created.images.at(-1);
+  assert.equal(pose.frame, 'last-frame');
+  assert.equal(pose.flipX, true);
+  assert.equal(pose.alpha, 1, 'the prior hit blink does not carry over');
+  assert.equal(player.sprite.visible, false);
+  assert.equal(player.updateDeath(500), false);
+  assert.ok(Math.abs(pose.rotation) > 1, 'the body falls onto its side');
+  assert.ok(pose.y > player.position.y);
+  assert.deepEqual([player.position.x, player.position.y], [200, 300]);
+
+  assert.equal(player.updateDeath(400), true);
+  assert.equal(player.updateDeath(400), true);
+  assert.equal(events.emitted.filter(event => event.event === 'presentation:player-fall').length, 1);
+  assert.equal(arm.alpha, 0);
+  player.destroy();
+  assert.equal(pose.destroyed, true);
+  assert.equal(arm.destroyed, true);
+});
+
+test('reduced-motion death fades in place without an impact burst', () => {
+  const { load, createMockScene } = createHarness({ reducedMotion: true });
+  const { PlayerController } = load('src/game/entities/PlayerController.ts');
+  const { getPlayerCharacter } = load('src/game/config/playerCharacters.ts');
+  const { scene, created, events } = createMockScene();
+  const player = new PlayerController(scene, { weaponId: 'spell' }, getPlayerCharacter(), 200, 300);
+  player.sprite.frame = { name: 'last-frame' };
+
+  assert.equal(player.updateDeath(120), false);
+  assert.equal(player.updateDeath(120), true);
+  const [pose] = created.images;
+  assert.deepEqual([pose.x, pose.y, pose.rotation], [200, 300, 0]);
+  assert.ok(pose.alpha < 1);
+  assert.ok(!events.emitted.some(event => event.event === 'presentation:player-fall'));
+});
+
 test('DamageNumberSystem pools depth-32 damage numbers, styles crits/resists, and honors reduced motion', () => {
   const normalHarness = createHarness({ reducedMotion: false });
   const { DamageNumberSystem, classifyDamageStyle } = normalHarness.load('src/game/systems/DamageNumberSystem.ts');

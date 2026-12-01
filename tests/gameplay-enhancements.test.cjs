@@ -288,6 +288,7 @@ test('boomerang arcs out, returns to moving playerAnchor, and strikes an enemy o
   assert.equal(target.hits, 2, 'boomerang should hit once outbound and once returning');
   assert.equal(hits.length, 2);
   assert.ok(hits.every(h => h.source === 'weapon'));
+  assert.ok(hits.every(h => h.amount === WEAPONS.boomerang.projectileDamage * 2));
   assert.equal(projectiles[0].isDead, true, 'boomerang should be caught upon returning to player');
 });
 
@@ -322,8 +323,8 @@ test('lantern orbs deal AoE ember splash on impact and on expiry', () => {
   assert.equal(e1.hits, 1);
   assert.equal(e2.hits, 1);
   assert.equal(e3.hits, 0);
-  assert.equal(events[0].amount, arm.projectileDamage);
-  assert.equal(events[1].amount, Math.round(arm.projectileDamage * arm.splashDamageRatio));
+  assert.equal(events[0].amount, arm.projectileDamage * 2);
+  assert.equal(events[1].amount, Math.round(arm.projectileDamage * arm.splashDamageRatio) * 2);
 
   // Expiry splash test: orb expires without hitting first, bursts in-place and damages nearby enemy 4.
   const e4 = makeEnemy(4, 240, 0, 500, 16);
@@ -338,7 +339,7 @@ test('lantern orbs deal AoE ember splash on impact and on expiry', () => {
   assert.equal(expiringOrb.isDead, false);
   collisions.update(1100, safePlayer, gm, [e4], [expiringOrb], [], resolver.damage);
   assert.equal(e4.hits, 1);
-  assert.equal(e4.hp, 500 - 30);
+  assert.equal(e4.hp, 440);
 });
 
 test('the lantern and boomerang use Ricochet ranks and release the awakened split after their chain', () => {
@@ -364,9 +365,9 @@ test('the lantern and boomerang use Ricochet ranks and release the awakened spli
       collisions.update(time, player, game, enemies, projectiles, [], resolver.damage);
     }
 
-    assert.equal(first.hp, 500 - WEAPONS[weaponId].projectileDamage);
+    assert.equal(first.hp, 500 - WEAPONS[weaponId].projectileDamage * 2);
     const retention = rank >= 5 ? 1 : ABILITIES.ricochet.retention;
-    assert.ok(Math.abs(second.hp - (500 - WEAPONS[weaponId].projectileDamage * retention)) < 1e-6);
+    assert.ok(Math.abs(second.hp - (500 - WEAPONS[weaponId].projectileDamage * retention * 2)) < 1e-6);
     const splashCount = weaponId === 'lantern' ? 2 : 0;
     const splitCount = rank >= 5 ? ABILITIES.ricochet.chain[rank === 5 ? 0 : 1].splitCount : 0;
     assert.equal(projectiles.length, 1 + splashCount + splitCount);
@@ -389,8 +390,8 @@ test('a crossbow quarrel hits the nearest enemy in the muzzle path before pierci
   assert.equal(projectiles[0].position.x, WEAPONS.crossbow.muzzleOffset);
   projectiles[0].update(64);
   new CollisionSystem().update(64, player, game, enemies, projectiles, [], resolver.damage);
-  assert.equal(near.hp, 500 - WEAPONS.crossbow.projectileDamage);
-  assert.equal(far.hp, 500 - WEAPONS.crossbow.projectileDamage * WEAPONS.crossbow.extraTargetRetention);
+  assert.equal(near.hp, 500 - WEAPONS.crossbow.projectileDamage * 2);
+  assert.equal(far.hp, 500 - WEAPONS.crossbow.projectileDamage * WEAPONS.crossbow.extraTargetRetention * 2);
 });
 
 test('one collision frame can only apply one body hit and direct damage still bypasses that protection', () => {
@@ -402,12 +403,12 @@ test('one collision frame can only apply one body hit and direct damage still by
     ...makeEnemy(id, x, y), contactDamage: 11, lastContactDamageAt: -Infinity
   }));
   new CollisionSystem().update(0, player, game, enemies, [], [], () => {});
-  assert.equal(game.playerStats.health, 89);
+  assert.equal(game.playerStats.health, 78);
   game.damagePlayer(5, 'direct');
-  assert.equal(game.playerStats.health, 84);
+  assert.equal(game.playerStats.health, 68);
   game.update(BALANCE.player.contactInvulnerabilityMs);
   game.damagePlayer(11, 'contact');
-  assert.equal(game.playerStats.health, 73);
+  assert.equal(game.playerStats.health, 46);
 });
 
 test('boss contact and projectile damage use the spawn level and stack with Encore damage', () => {
@@ -416,6 +417,7 @@ test('boss contact and projectile damage use the spawn level and stack with Enco
   const { Acorn } = load('src/game/entities/Acorn.ts');
   const schedule = new BossSchedule('king');
   const game = new GameManager(undefined, undefined, undefined, schedule);
+  game.playerStats.health = game.playerStats.maxHealth = 200;
   const player = { position: { x: 0, y: 0 }, radius: 18 };
   const collisions = new CollisionSystem();
   const baseDamage = 4;
@@ -430,7 +432,7 @@ test('boss contact and projectile damage use the spawn level and stack with Enco
     game.update(BALANCE.player.contactInvulnerabilityMs);
     const healthBefore = game.playerStats.health;
     collisions.update(game.elapsedMs, player, game, enemies, [], [], () => {}, acorns);
-    assert.equal(healthBefore - game.playerStats.health, baseDamage * multiplier,
+    assert.equal(healthBefore - game.playerStats.health, baseDamage * multiplier * 2,
       `${isBoss ? 'boss' : 'regular enemy'} ${projectile ? 'projectile' : 'contact'} damage`);
   }
 
@@ -467,12 +469,12 @@ test('results record vulnerability-adjusted health loss and exclude overkill', (
   const game = new GameManager();
   const resolver = new CombatResolver(() => undefined, (amount, source) => game.recordDamage(source, amount));
   const boss = {
-    id: 1, position: { x: 0, y: 0 }, radius: 16, isDead: false, health: 120,
+    id: 1, position: { x: 0, y: 0 }, radius: 16, isDead: false, health: 220,
     takeDamage(amount) { this.health -= amount * 0.5; return this.health <= 0; }
   };
   resolver.damage(boss, 200, 'weapon');
   resolver.damage(boss, 200, 'companion');
-  assert.deepEqual(game.getDamageBreakdown().map(({ id, damage }) => [id, damage]), [['weapon', 100], ['companion', 20]]);
+  assert.deepEqual(game.getDamageBreakdown().map(({ id, damage }) => [id, damage]), [['weapon', 200], ['companion', 20]]);
 });
 
 test('rerolls, skipUpgradeForBonus, damage breakdown, and HudSnapshot work accurately', () => {
@@ -483,11 +485,11 @@ test('rerolls, skipUpgradeForBonus, damage breakdown, and HudSnapshot work accur
   assert.equal(gm.consumeReroll(), false);
 
   gm.damagePlayer(40, 'direct');
-  assert.equal(gm.playerStats.health, 60);
+  assert.equal(gm.playerStats.health, 20);
   gm.openChestUpgrade('chest');
   const skip = gm.skipUpgradeForBonus();
   assert.deepEqual(skip, { healed: 15, bonusGold: 1 });
-  assert.equal(gm.playerStats.health, 75);
+  assert.equal(gm.playerStats.health, 35);
   assert.equal(gm.bonusGold, 1);
   assert.equal(gm.state, 'Playing');
 
@@ -705,8 +707,8 @@ test('BossPowerSystem and AbilitySimulation attribute exact source ids', () => {
   assert.ok(recorded.includes('crownfire'));
   assert.ok(recorded.includes('stormcall'));
   const breakdown = gm.getDamageBreakdown();
-  assert.equal(breakdown.find(b => b.id === 'crownfire')?.damage, 240);
-  assert.equal(breakdown.find(b => b.id === 'stormcall')?.damage, 480);
+  assert.equal(breakdown.find(b => b.id === 'crownfire')?.damage, 480);
+  assert.equal(breakdown.find(b => b.id === 'stormcall')?.damage, 960);
 
   // AbilitySimulation direct attribute check across multiple abilities
   const sim = new AbilitySimulation(gm.playerStats);
@@ -715,12 +717,14 @@ test('BossPowerSystem and AbilitySimulation attribute exact source ids', () => {
   const abilitySources = new Set();
   const foe = makeEnemy(9, ABILITIES.firefly.radius, 0, 1000, 20);
   for (let i = 0; i < 60; i += 1) {
-    sim.update(50, { x: 0, y: 0 }, [foe], [], (_t, _amt, src) => {
+    sim.update(50, { x: 0, y: 0 }, [foe], [], (target, amount, src) => {
       if (src) abilitySources.add(src);
+      resolver.damage(target, amount, src);
     });
     if (abilitySources.has('firefly-orbit')) break;
   }
   assert.ok(abilitySources.has('firefly-orbit'));
+  assert.equal(gm.getDamageBreakdown().find(source => source.id === 'firefly-orbit')?.damage, 16);
 });
 
 test('Woodland Shrines spawn every ~2.5 min and RunEventSystem delivers choice-free cozy reward', () => {
@@ -733,7 +737,7 @@ test('Woodland Shrines spawn every ~2.5 min and RunEventSystem delivers choice-f
   assert.equal(schedule.consumeShrineDue(), false);
 
   const gm = new GameManager('spell', undefined, 'ron');
-  gm.damagePlayer(50, 'direct');
+  gm.playerStats.health = 50;
   const { load, scene, emittedEvents } = loadWithPhaserMocks();
   const { RunEventSystem } = load('src/game/systems/RunEventSystem.ts');
   const sys = new RunEventSystem(scene, new SceneryNavigation(false, false));

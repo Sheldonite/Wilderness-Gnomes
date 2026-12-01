@@ -24,12 +24,12 @@ test('the companion badge shows the current rank out of ten and the next growth 
   assert.equal((pips.innerHTML.match(/class="on"/g) || []).length, 1);
   assert.equal(rank.textContent, 'Rank 1/10');
   assert.match(detail.textContent, /Grows at level 2/);
-  assert.match(detail.textContent, /1 of 5 buzzard/);
+  assert.match(detail.textContent, /1 of 5 buzzard · 28 damage per stoop/);
 
   game.level = 6; game.syncCompanionToLevel();
   ui.update(snapshot);
   assert.equal(rank.textContent, 'Rank 6/10');
-  assert.match(detail.textContent, /Grows at level 7 · 4 of 5 buzzards/);
+  assert.match(detail.textContent, /Grows at level 7 · 4 of 5 buzzards · 28 damage per stoop/);
   assert.equal((pips.innerHTML.match(/class="on"/g) || []).length, 6);
   assert.match(badge.title, /Frankie · Rank 6\/10/);
 
@@ -47,16 +47,16 @@ test('Frankie feather damage still shows, and other wanderers show their own com
   for (const bonus of [2, 8, 40]) {
     game.playerStats.frankieFeatherBonus = bonus;
     ui.update(snapshot);
-    assert.match(detail.textContent, new RegExp(`\\+${bonus} feather damage$`));
+    assert.match(detail.textContent, new RegExp(`\\+${bonus * 2} feather damage$`));
   }
   game.level = 10; game.syncCompanionToLevel();
   game.playerStats.frankieFeatherBonus = 60;
   ui.update(snapshot);
-  assert.match(detail.textContent, /\+60 feather damage$/);
+  assert.match(detail.textContent, /\+120 feather damage$/);
 
   const ron = new GameManager('spell', undefined, 'ron');
   const second = mount(ron);
   second.ui.update(second.snapshot);
   assert.equal(second.name.textContent, 'Tobias');
-  assert.match(second.detail.textContent, /damage per dart/);
+  assert.match(second.detail.textContent, /78 damage per dart/);
 });

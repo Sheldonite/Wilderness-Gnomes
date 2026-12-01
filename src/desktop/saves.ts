@@ -29,10 +29,7 @@ function snapshot(): Record<string, string> {
 function initializeGameSaves(): void {
   try {
     if (localStorage.getItem(SAVE_RESET_KEY) !== SAVE_RESET_VERSION) {
-      for (let index = localStorage.length - 1; index >= 0; index--) {
-        const key = localStorage.key(index);
-        if (key?.startsWith(SAVE_PREFIX)) localStorage.removeItem(key);
-      }
+      for (const key of Object.keys(snapshot())) localStorage.removeItem(key);
       localStorage.setItem(SAVE_RESET_KEY, SAVE_RESET_VERSION);
     }
 

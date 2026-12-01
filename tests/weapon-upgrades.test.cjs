@@ -80,25 +80,25 @@ test('switching across all 4 weapons never leaks another weapon upgrade title, s
   const expectedByWeapon = {
     spell: {
       titles: ['Sharper Spell', 'Quicker Hex', 'Split Charm'],
-      damageSummary: '+8 damage per shot.',
+      damageSummary: '+16 damage per shot.',
       countSummary: '+1 shot per volley.',
       forbidden: /Honed Quarrels|Swift String|Twin Quarrels|Seasoned Edge|Quick Wrist|Twin Arcs|Brighter Wicks|Fanned Flame|Lantern Swarm|Crossbow|Boomerang|Wisp|quarrel|boomerang|wisp/i
     },
     crossbow: {
       titles: ['Honed Quarrels', 'Swift String', 'Twin Quarrels'],
-      damageSummary: '+8 quarrel damage.',
+      damageSummary: '+16 quarrel damage.',
       countSummary: '+1 quarrel per volley (up to 4 picks).',
       forbidden: /Sharper Spell|Quicker Hex|Split Charm|Seasoned Edge|Quick Wrist|Twin Arcs|Brighter Wicks|Fanned Flame|Lantern Swarm|Boomerang|Wisp/i
     },
     boomerang: {
       titles: ['Seasoned Edge', 'Quick Wrist', 'Twin Arcs'],
-      damageSummary: '+8 boomerang damage.',
+      damageSummary: '+16 boomerang damage.',
       countSummary: '+1 boomerang per cast (up to 4 picks).',
       forbidden: /Sharper Spell|Quicker Hex|Split Charm|Honed Quarrels|Swift String|Twin Quarrels|Brighter Wicks|Fanned Flame|Lantern Swarm|Crossbow|quarrel|Wisp/i
     },
     lantern: {
       titles: ['Brighter Wicks', 'Fanned Flame', 'Lantern Swarm'],
-      damageSummary: '+8 wisp & splash damage.',
+      damageSummary: '+16 wisp damage, +12 splash damage.',
       countSummary: '+1 wisp per cast (up to 4 picks).',
       forbidden: /Sharper Spell|Quicker Hex|Split Charm|Honed Quarrels|Swift String|Twin Quarrels|Seasoned Edge|Quick Wrist|Twin Arcs|Crossbow|quarrel|Boomerang/i
     }

@@ -22,7 +22,8 @@ function rendererFixture(data, desktop) {
   const exports = {};
   const localStorage = {
     get length() { return data.size; },
-    key: index => [...data.keys()][index],
+    // Web Storage may reorder its keys when a key is added or removed.
+    key: index => (data.size % 2 ? [...data.keys()] : [...data.keys()].reverse())[index],
     getItem: key => data.get(key) ?? null,
     setItem: (key, value) => data.set(key, value),
     removeItem: key => data.delete(key)
@@ -142,6 +143,40 @@ for (const useSyncBridge of [true, false]) {
     assert.equal(nextOrigin.has(soundKey), false);
   });
 }
+
+test('desktop retries an interrupted reset without restoring progress from an old backup', async t => {
+  const { profile, invoke, sendSync } = await electronFixture(t);
+  const saves = path.join(profile, 'saves');
+  const primary = path.join(saves, 'progress.json');
+  const previous = path.join(saves, 'progress.previous.json');
+  const legacyWallet = JSON.stringify({ ...market.emptyMarketProfile(), gold: 84 });
+  const newWallet = JSON.stringify({ ...market.emptyMarketProfile(), gold: 5 });
+  fs.mkdirSync(saves);
+  fs.writeFileSync(primary, saveDocument({ [walletKey]: legacyWallet }));
+  let writes = 0;
+  const bridge = {
+    loadSaves: () => sendSync('saves:load'),
+    loadPreviousSaves: () => sendSync('saves:load-previous'),
+    storeSaves: (...args) => invoke('saves:store', ...args),
+    storeSavesSync: (...args) => ++writes !== 2 && sendSync('saves:store-sync', ...args)
+  };
+  const data = new Map();
+  rendererFixture(data, bridge).mirrorDesktopSaves();
+  assert.equal(JSON.parse(fs.readFileSync(previous)).entries[walletKey], legacyWallet);
+
+  data.set(walletKey, newWallet);
+  const renderer = rendererFixture(data, bridge);
+  assert.equal(data.get(walletKey), newWallet);
+  renderer.mirrorDesktopSaves();
+  assert.deepEqual(JSON.parse(fs.readFileSync(primary)).entries, { [resetKey]: resetVersion, [walletKey]: newWallet });
+  assert.equal(JSON.parse(fs.readFileSync(previous)).entries[walletKey], undefined);
+
+  fs.writeFileSync(primary, saveDocument({ [resetKey]: resetVersion, [walletKey]: 'corrupt current wallet' }));
+  fs.writeFileSync(previous, saveDocument({ [walletKey]: legacyWallet }));
+  const blankOrigin = new Map();
+  rendererFixture(blankOrigin, bridge);
+  assert.equal(blankOrigin.get(walletKey), 'corrupt current wallet');
+});
 
 test('desktop recovers a malformed wallet, retries the mirror, and persists deletion', async t => {
   const { profile, invoke, sendSync } = await electronFixture(t);

@@ -324,19 +324,9 @@ button:focus-visible{outline:2px dashed var(--gold);outline-offset:5px}
 #ui-root .treasure-pill small{color:#f1e2c0}
 
 /* Woodland treasure offer and cache. */
-.storybook-panel.treasure-panel{width:min(100%,640px);max-height:100%;overflow:auto}
-.treasure-offers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;margin:4px 0 16px;text-align:left}
-.treasure-offer{
-  --treasure-edge:#678a70;--treasure-ink:#365f42;
-  padding:12px 14px;border:1px solid var(--treasure-edge);border-left-width:4px;border-radius:6px;background:#fff8e3b5
-}
-.treasure-offer.rarity-epic{--treasure-edge:#9476a7;--treasure-ink:#674780}
-.treasure-offer.rarity-legendary{--treasure-edge:#b38737;--treasure-ink:#835518}
-.treasure-offer .treasure-offer-rarity{margin:0 0 4px;color:var(--treasure-ink);font:700 12px var(--display);text-transform:capitalize}
-.treasure-offer h3{margin:0 0 5px;color:var(--ink);font:700 19px var(--display)}
-.treasure-offer p{margin:0;color:var(--ink-soft);font-size:14px;line-height:1.4}
-.treasure-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 16px}
-.treasure-actions button{min-height:44px}
+.storybook-panel.treasure-cache-panel{width:min(100%,640px);max-height:100%;overflow:auto}
+.treasure-cache-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 16px}
+.treasure-cache-actions button{min-height:44px}
 
 /* post-run damage breakdown */
 .gameover-panel:has(.damage-breakdown){max-width:640px;padding:28px 36px 24px}

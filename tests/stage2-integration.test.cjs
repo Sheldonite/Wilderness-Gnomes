@@ -19,6 +19,7 @@ const { SceneryNavigation } = require('../artifacts/ability-tests/game/core/Scen
 const { BossSchedule, BOSS_WAIT_MS } = require('../artifacts/ability-tests/game/core/BossSchedule.js');
 const { WOODLAND_SHRINE_REWARD } = require('../artifacts/ability-tests/game/core/RunEvents.js');
 const { MarketProgress, emptyMarketProfile, goldForLevel } = require('../artifacts/ability-tests/game/core/MarketProgress.js');
+const { UpgradeSystem } = require('../artifacts/ability-tests/game/systems/UpgradeSystem.js');
 
 function loadTsWithPhaserMock() {
   const emittedEvents = [];
@@ -227,11 +228,17 @@ test('Stage 2 market bonuses scale magnet radius, extra chest drops, and all fou
   assert.equal(tobCharmed.damage, Math.round(tobBase.damage * 1.3));
 });
 
-test('scheduled boss fights play their own music and award qualifying Legendary treasures alongside the chest', () => {
+function loadGameScene(dependencies) {
   const source = fs.readFileSync(path.resolve(__dirname, '../src/game/phaser/scenes/GameScene.ts'), 'utf8');
   const code = ts.transpileModule(source.replaceAll('import.meta.env.DEV', 'false'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true }
   }).outputText;
+  const exports = {};
+  vm.runInNewContext(code, { exports, require: id => dependencies[id] ?? {} });
+  return new exports.GameScene();
+}
+
+test('scheduled boss fights play their own music and award qualifying Legendary treasures alongside the chest', () => {
   const requests = [];
   const prefetches = [];
   const dependencies = {
@@ -250,9 +257,7 @@ test('scheduled boss fights play their own music and award qualifying Legendary 
     '../../config/kingBoss': { KING: { xp: 1 } },
     '../../config/siltbeakBoss': { SILTBEAK: { xp: 500 } }
   };
-  const exports = {};
-  vm.runInNewContext(code, { exports, require: id => dependencies[id] ?? {} });
-  const scene = new exports.GameScene();
+  const scene = loadGameScene(dependencies);
   scene.gameManager = new GameManager('spell', undefined, 'wizard', new BossSchedule());
   scene.simulateBossSchedule = true;
   scene.player = { position: { x: 1, y: 1 } };
@@ -324,6 +329,64 @@ test('scheduled boss fights play their own music and award qualifying Legendary 
   assert.equal(enemyProjectile.isDead, false);
 });
 
+test('the run presents one chest menu, preserves its treasure on reroll, and applies only the selected card', () => {
+  const scene = loadGameScene({
+    phaser: { Scene: class {} },
+    '../../systems/AudioSystem': { audioSystem: { play() {} } },
+    '../../config/abilities': require('../artifacts/ability-tests/game/config/abilities.js'),
+    '../../config/bossAbilities': require('../artifacts/ability-tests/game/config/bossAbilities.js'),
+    '../../config/companions': require('../artifacts/ability-tests/game/config/companions.js'),
+    '../../core/UpgradeProgress': require('../artifacts/ability-tests/game/core/UpgradeProgress.js')
+  });
+  const game = new GameManager();
+  scene.gameManager = game;
+  scene.upgradeSystem = new UpgradeSystem(() => .5);
+  scene.practiceRun = true;
+  scene.player = { position: { x: 0, y: 0 } };
+  scene.events = { emit() {} };
+  scene.abilities = { sync() {} };
+  const menus = [];
+  scene.uiManager = {
+    showLevelUp(choices, choose, source, _note, actions) {
+      menus.push({ choices, choose, source, actions });
+    }
+  };
+
+  assert.equal(game.openChestUpgrade('chest'), true);
+  scene.foundTreasure = 'honeycomb-jar';
+  scene.showLevelUpOnce();
+  const normal = menus.at(-1);
+  assert.equal(normal.source, 'chest');
+  assert.equal(normal.choices.length, 3);
+  assert.ok(normal.choices.some(choice => choice.id === 'honeycomb-jar'));
+  const rerolled = normal.actions.onReroll();
+  assert.ok(rerolled.some(choice => choice.id === 'honeycomb-jar'));
+  const ordinary = rerolled.find(choice => !getTreasure(choice.id));
+  normal.choose(ordinary);
+  assert.equal(game.playerStats.upgradeCounts[ordinary.id], 1);
+  assert.equal(game.playerStats.upgradeCounts['honeycomb-jar'] ?? 0, 0);
+  assert.equal(game.state, 'Playing');
+  assert.equal(menus.length, 1);
+
+  assert.equal(game.openChestUpgrade('boss'), true);
+  scene.foundTreasure = 'autumn-hourglass';
+  scene.showLevelUpOnce();
+  const boss = menus.at(-1);
+  assert.equal(boss.source, 'boss');
+  assert.equal(boss.choices.length, 3);
+  boss.choose(boss.choices.find(choice => choice.id === 'autumn-hourglass'));
+  assert.equal(game.playerStats.upgradeCounts['autumn-hourglass'], 1);
+  assert.ok(Object.values(game.playerStats.bossAbilityRanks).every(rank => rank === 0));
+  assert.equal(game.state, 'Playing');
+  assert.equal(menus.length, 2);
+
+  game.addXp(game.xpToNextLevel);
+  scene.showLevelUpOnce();
+  const level = menus.at(-1);
+  assert.equal(level.source, 'level');
+  assert.ok(level.choices.every(choice => !getTreasure(choice.id)));
+});
+
 test('Stage 2 CollisionSystem + CombatResolver attribute projectile & boss damage into breakdown', () => {
   const { load } = loadTsWithPhaserMock();
   const { CollisionSystem } = load('src/game/systems/CollisionSystem.ts');
@@ -373,15 +436,17 @@ test('Stage 2 CollisionSystem + CombatResolver attribute projectile & boss damag
     []
   );
 
-  // Also test ability source attribution alongside weapon damage
+  // Ability and companion hits share the same damage multiplier and attribution.
   combat.damage(bossEnemy, 18, 'firefly-orbit');
+  combat.damage(bossEnemy, 12, 'companion');
 
   assert.equal(hitMarked, 1);
-  assert.equal(bossEnemy.health, 440);
+  assert.equal(bossEnemy.health, 356);
   const breakdown = game.getDamageBreakdown();
   assert.deepEqual(breakdown.map(entry => [entry.id, entry.damage]), [
-    ['weapon', 42],
-    ['firefly-orbit', 18]
+    ['weapon', 84],
+    ['firefly-orbit', 36],
+    ['companion', 24]
   ]);
 });
 
@@ -644,8 +709,8 @@ test('Stage 2 recordKill() drives combo damage in CollisionSystem, combo XP in G
     combat.damage,
     []
   );
-  // 20 base damage * 1.10 combo multiplier = 22 dealt
-  assert.ok(Math.abs(enemy.health - 178) < 1e-6, 'CollisionSystem scales projectile damage by combo multiplier');
+  // The combo bonus and global damage multiplier stack.
+  assert.ok(Math.abs(enemy.health - 156) < 1e-6, 'CollisionSystem scales projectile damage by combo multiplier');
 
   // Complete remaining 18 kills within 90s to trigger Woods are waking reward (28 total)
   for (let i = 0; i < 18; i++) gm.recordKill();
@@ -800,7 +865,8 @@ function setupTreasure(navigation = {}) {
   };
   const scene = { add: { graphics: drawObject, sprite: drawObject }, events: { emit() {} } };
   const ground = { isDry: () => true, blocked: () => false, clear: () => true, nearestDry: p => p, ...navigation };
-  return { treasure: new TreasureSystem(scene, ground), drawn };
+  const stats = new GameManager().playerStats;
+  return { treasure: new TreasureSystem(scene, ground, stats), drawn, stats };
 }
 
 test('the treasure catalog offers exactly two treasures of each rarity with unique IDs', () => {
@@ -811,10 +877,10 @@ test('the treasure catalog offers exactly two treasures of each rarity with uniq
 });
 
 test('Pocket Scarecrow diverts nearby regular foes for two seconds on a twelve-second cooldown', () => {
-  const { treasure } = setupTreasure();
+  const { treasure, stats } = setupTreasure();
   const player = { x: 80, y: 0 }, origin = { x: 0, y: 0 };
   const nearby = figurine({ x: 50, y: 0 });
-  treasure.equip('pocket-scarecrow');
+  stats.upgradeCounts['pocket-scarecrow'] = 1;
   treasure.dash(0, origin, { x: 1, y: 0 });
   assert.deepEqual({ ...treasure.targetFor(nearby, player) }, origin);
   assert.equal(treasure.targetFor(figurine(nearby.position, { elite: true }), player), player);
@@ -828,11 +894,11 @@ test('Pocket Scarecrow diverts nearby regular foes for two seconds on a twelve-s
 });
 
 test('Honeycomb Jar requires returning to the hit location and cannot be farmed during its cooldown', () => {
-  const { treasure } = setupTreasure();
+  const { treasure, stats } = setupTreasure();
   const location = { x: 0, y: 0 }, away = { x: 45, y: 0 };
   const heals = [];
   const visit = (now, position) => treasure.update(now, 1, position, 12, [], () => {}, heal => heals.push(heal));
-  treasure.equip('honeycomb-jar');
+  stats.upgradeCounts['honeycomb-jar'] = 1;
   treasure.tookDamage(0, location);
   visit(100, location);
   assert.deepEqual(heals, []);
@@ -849,19 +915,20 @@ test('Honeycomb Jar requires returning to the hit location and cannot be farmed 
   assert.deepEqual(heals, [8, 8]);
 });
 
-test('Traveling Marionette only charges from crystals while equipped and requires twelve for an echo', () => {
-  const run = new TreasureRun();
+test('Traveling Marionette starts charging on acquisition and keeps its charge when another treasure is learned', () => {
+  const stats = new GameManager().playerStats;
+  const run = new TreasureRun(stats);
   run.noteCrystals(30);
-  run.equip('traveling-marionette');
+  stats.upgradeCounts['traveling-marionette'] = 1;
   run.noteCrystals(11);
   assert.equal(run.echoReady, false);
   run.noteCrystals(5);
   assert.equal(run.crystals, 12);
   assert.equal(run.echoReady, true);
-  run.equip('honeycomb-jar');
-  assert.equal(run.echoReady, false);
-  run.equip('traveling-marionette');
-  assert.equal(run.crystals, 0);
+  stats.upgradeCounts['honeycomb-jar'] = 1;
+  assert.equal(run.echoReady, true);
+  assert.equal(run.crystals, 12);
+  assert.equal(run.dropHoneycomb(0), true);
 });
 
 test('Traveling Marionette echoes one real volley from the companion at half damage', () => {
@@ -886,34 +953,41 @@ test('Traveling Marionette echoes one real volley from the companion at half dam
 });
 
 test('Mothkeeper’s Pin places a reachable dry cache and can release it only once per run', () => {
-  const { treasure } = setupTreasure({ isDry: p => p.y > 10, clear: (_from, to) => to.x > 0 });
+  const { treasure, stats } = setupTreasure({ isDry: p => p.y > 10, clear: (_from, to) => to.x > 0 });
   const start = { x: 0, y: 0 };
   assert.equal(treasure.revealCache(start, start, 12), false);
-  treasure.equip('mothkeepers-pin');
+  stats.upgradeCounts['mothkeepers-pin'] = 1;
   assert.equal(treasure.revealCache(start, start, 12), true);
   const cache = treasure.cachePosition;
   assert.ok(cache.x > 0 && cache.y > 10);
+  stats.upgradeCounts['pocket-scarecrow'] = 1;
   assert.equal(treasure.update(0, 1, cache, 12, [], () => {}, () => {}), true);
   assert.equal(treasure.update(1, 1, cache, 12, [], () => {}, () => {}), false);
-  treasure.equip('pocket-scarecrow');
-  treasure.equip('mothkeepers-pin');
   assert.equal(treasure.revealCache(start, start, 12), false);
 });
 
-test('Borrowed Herd Banner sweeps one lane, damages a target once, and cleans up after its pass', () => {
-  const { treasure, drawn } = setupTreasure();
+test('Banner and Scarecrow trigger on the same dash and recharge independently', () => {
+  const { treasure, drawn, stats } = setupTreasure();
   const origin = { x: 0, y: 0 }, direction = { x: 1, y: 0 };
+  const player = { x: 80, y: 0 };
   const enemies = [figurine({ x: 180, y: 0 }), figurine({ x: 220, y: 100 }, { id: 2 })];
   const hits = [];
   const tick = now => treasure.update(now, 10, origin, 12, enemies,
     (enemy, damage, source) => hits.push({ id: enemy.id, damage, source }), () => {});
-  treasure.equip('borrowed-herd-banner');
+  stats.upgradeCounts['borrowed-herd-banner'] = 1;
+  stats.upgradeCounts['pocket-scarecrow'] = 1;
   treasure.dash(0, origin, direction);
   assert.equal(drawn.size, 4);
+  assert.deepEqual({ ...treasure.targetFor(enemies[0], player) }, origin);
   tick(310);
   tick(500);
   tick(830);
   assert.deepEqual(hits, [{ id: 1, damage: 120, source: 'borrowed-herd-banner' }]);
+  assert.equal(drawn.size, 1);
+  tick(2_000);
+  assert.equal(treasure.targetFor(enemies[0], player), player);
+  treasure.dash(12_000, origin, direction);
+  assert.deepEqual({ ...treasure.targetFor(enemies[0], player) }, origin);
   assert.equal(drawn.size, 1);
   treasure.dash(29_999, origin, direction);
   assert.equal(drawn.size, 1);
@@ -923,17 +997,17 @@ test('Borrowed Herd Banner sweeps one lane, damages a target once, and cleans up
   assert.equal(drawn.size, 0);
 });
 
-test('Autumn Hourglass finds a safe old position and stays spent after re-equipping', () => {
-  const { treasure } = setupTreasure({ isDry: p => p.x >= 0 });
-  treasure.equip('autumn-hourglass');
+test('Autumn Hourglass finds a safe old position and stays spent after learning another treasure', () => {
+  const { treasure, stats } = setupTreasure({ isDry: p => p.x >= 0 });
+  stats.upgradeCounts['autumn-hourglass'] = 1;
   for (let now = 0; now <= 4_000; now += 250) {
+    if (now === 2_000) stats.upgradeCounts['mothkeepers-pin'] = 1;
     treasure.update(now, 1, { x: now / 10, y: 0 }, 12, [], () => {}, () => {});
   }
   const enemy = figurine({ x: 100, y: 0 });
   const landing = treasure.rewind(4_000, { x: 400, y: 0 }, 12, [enemy]);
   assert.deepEqual({ ...landing }, { x: 125, y: 0 });
   assert.equal(TREASURE_EFFECTS.hourglass.healthFraction, .25);
-  treasure.equip('pocket-scarecrow');
-  treasure.equip('autumn-hourglass');
+  stats.upgradeCounts['pocket-scarecrow'] = 1;
   assert.equal(treasure.rewind(4_001, { x: 400, y: 0 }, 12, []), undefined);
 });

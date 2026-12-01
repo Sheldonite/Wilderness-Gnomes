@@ -424,12 +424,12 @@ test('purchased cloak reduces actual damage and tonic heals only while playing, 
   const profile = { ...emptyMarketProfile(), ranks: { 'quilted-cloak': 75, 'springwater-flask': 50 } };
   const game = new GameManager('spell', profile);
   game.damagePlayer(20);
-  assert.equal(game.playerStats.health, 83);
+  assert.equal(game.playerStats.health, 66);
   game.update(5000);
-  assert.equal(game.playerStats.health, 85);
+  assert.equal(game.playerStats.health, 68);
   game.pause();
   game.update(5000);
-  assert.equal(game.playerStats.health, 85);
+  assert.equal(game.playerStats.health, 68);
   game.resume();
   game.playerStats.health = 99;
   game.update(5000);

@@ -1,3 +1,4 @@
+import { displayDamage } from './combatDisplay';
 import { BALANCE } from './balance';
 import { ABILITIES } from './abilities';
 import { midnightSwatPower } from './midnightSwat';
@@ -53,27 +54,27 @@ export function describeCompanionRank(id: CompanionId, rank: number, stats?: Pla
   const b = BALANCE.companion;
   switch (id) {
     case 'mystery': {
-      const damage = stats ? Number(stats.mysteryDamage.toFixed(0)) : Math.round(b.mysteryDamage * companionPower(rank));
+      const damage = stats?.mysteryDamage ?? b.mysteryDamage * companionPower(rank);
       const r = Math.max(0, Math.min(MAX_COMPANION_RANK, Math.floor(rank)));
       const chain = r >= 10 ? ABILITIES.pounce.frenzy[1].maxChain : r >= 5 ? ABILITIES.pounce.frenzy[0].maxChain : r ? 1 : 0;
       const pounces = chain ? ` · chains ${chain + 1} pounces` : '';
       const frenzy = r >= 10 ? ' · Bloodlust' : r >= 5 ? ' · Feral Frenzy' : '';
-      return `${damage} damage per pounce${pounces}${frenzy}`;
+      return `${Math.round(displayDamage(damage))} damage per pounce${pounces}${frenzy}`;
     }
     case 'midnight': {
       const swat = midnightSwatPower(rank);
       const arc = rank >= 10 ? ' · hits all around her' : rank >= 5 ? ' · sweeping arc' : '';
-      return `${swat.damage} damage per swat · ${swat.range} reach${arc}`;
+      return `${displayDamage(swat.damage)} damage per swat · ${swat.range} reach${arc}`;
     }
     case 'frankie': {
       const birds = frankieBirdsForRank(rank);
-      const base = `${birds} of ${b.frankieMaxBirds} buzzard${birds === 1 ? '' : 's'} · ${Math.round(b.frankieDamage * companionPower(rank))} damage per stoop`;
+      const base = `${birds} of ${b.frankieMaxBirds} buzzard${birds === 1 ? '' : 's'} · ${displayDamage(b.frankieDamage)} damage per stoop`;
       if (rank >= 10) return `${base} · Gale Stoop · Skypack Frenzy`;
       if (rank >= 5) return `${base} · Gale Stoop`;
       return base;
     }
     case 'tobias': {
-      const base = `${Math.round(b.tobiasDamage * companionPower(rank))} damage per dart${power ? ` · +${power}% from rank ${rank}` : ''}`;
+      const base = `${displayDamage(Math.round(b.tobiasDamage * companionPower(rank)))} damage per dart${power ? ` · +${power}% from rank ${rank}` : ''}`;
       if (rank >= 10) return `${base} · Tidal Wake · Leviathan Surge`;
       if (rank >= 5) return `${base} · Tidal Wake`;
       return base;

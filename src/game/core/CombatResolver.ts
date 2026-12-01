@@ -1,3 +1,4 @@
+import { BALANCE } from '../config/balance';
 import type { DamageSourceId, Vector2Like } from './types';
 
 export interface CombatTarget {
@@ -21,12 +22,13 @@ export class CombatResolver {
 
   readonly damage: DealDamage = (target, amount, source = 'weapon') => {
     if (target.isDead || this.defeated.has(target.id) || !Number.isFinite(amount) || amount <= 0) return;
+    const damage = amount * BALANCE.combat.damageMultiplier;
     const healthBefore = target.health;
-    const killed = target.takeDamage(amount);
+    const killed = target.takeDamage(damage);
     const healthAfter = target.health;
     const dealt = healthBefore !== undefined && healthAfter !== undefined
       ? Math.max(0, healthBefore - Math.max(0, healthAfter))
-      : amount;
+      : damage;
     if (dealt > 0) this.onDamage?.(dealt, source, target);
     if (killed) {
       target.isDead = true;
