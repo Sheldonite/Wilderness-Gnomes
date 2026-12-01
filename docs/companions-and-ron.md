@@ -2,8 +2,7 @@
 
 ## Companions belong to a wanderer
 
-A companion is no longer something you find in an upgrade card. Each wanderer travels with
-exactly one, from the first step of every run:
+Each wanderer travels with one bound companion from the first step of every run.
 
 | Wanderer | Companion | What it does |
 |---|---|---|
@@ -17,23 +16,22 @@ character definition carries its own `companionId`.
 
 ### They grow on their own
 
-Companions gain a rank every three player levels, to a maximum of rank 10 at level 30. Nothing
-is chosen: the rank is recomputed from the level, so skipped levels, boss jumps and dev review
-pages all stay consistent. Each rank adds 15% to the companion's power.
+Every companion starts at rank 1 of 10. The companion's rank matches the wanderer's level
+through level 10 and stays at rank 10 for the rest of the run. Growth is automatic, including
+when the wanderer skips an upgrade choice.
 
-- **Mystery** hits harder, recovers faster and reaches a little further.
-- **Midnight** hits harder.
-- **Frankie** gains a buzzard every second rank, one at rank 0 up to five at rank 8.
-- **Tobias** hits harder and darts more often.
+- **Mystery** chains an extra pounce at rank 1 and gains damage, reach, and a faster recovery
+  as she grows. She unlocks Feral Frenzy at rank 5 and Bloodlust at rank 10.
+- **Midnight** swats harder, farther, and more often with each rank. She sweeps a wider arc at
+  rank 5 and hits all around her at rank 10.
+- **Frankie** starts with one buzzard and adds a bird at ranks 2, 4, 6, and 8. Gale Stoop
+  unlocks at rank 5 and Skypack Frenzy unlocks at rank 10.
+- **Tobias** hits harder and darts more often. Tidal Wake unlocks at rank 5 and Leviathan
+  Surge unlocks at rank 10.
 
-The level-up panel announces each growth once, and the companion panel on the left of the HUD
-always shows the current rank and the level the next one arrives at.
-
-No companion is ever an upgrade card, for any wanderer. The skills that used to be cards now
-ride on the companion rank instead: Mystery starts chaining pounces at rank 1 (level 3), awakens
-into Feral Frenzy at rank 5 (level 15) and Bloodlust at rank 10 (level 30); Midnight's swat gains
-damage, reach and speed every rank, sweeps a wide arc from rank 5 and hits all around her at
-rank 10. Frankie's flock and Tobias's darts already grew this way.
+The HUD shows the current rank out of 10 and fills one pip per rank. Hover over the badge for
+the next growth level and current effects. The level-up panel announces each rank gained during
+the run, and the pause menu lists the companion's current effects.
 
 ## Ron, the Festive Bard
 
@@ -92,6 +90,6 @@ row 0 the idle and rows 1 to 7 eight-frame stride cycles. Tobias is 6 by 2 cells
 
 ## Tests
 
-`tests/companions.test.cjs` covers the binding, the every-three-levels growth, the flock size
-curve and Tobias's hunt. `tests/ron.test.cjs` covers the ability gating and each of the three
-skills, base and awakened.
+`tests/companions.test.cjs` covers the binding, rank growth from level 1 to the level-10 cap,
+the flock size curve, and Tobias's hunt. `tests/ron.test.cjs` covers the ability gating and
+each of the three skills, base and awakened.

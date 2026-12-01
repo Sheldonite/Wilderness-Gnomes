@@ -33,7 +33,7 @@ import { BossPowerSystem } from '../../systems/BossPowerSystem';
 import { BossSchedule, type BossId } from '../../core/BossSchedule';
 import { BOSS_ABILITY_IDS } from '../../config/bossAbilities';
 import { TOBIAS_SPRITE_KEY } from '../../config/tobiasSprite';
-import { COMPANION_NAMES, describeCompanionRank } from '../../config/companions';
+import { COMPANION_NAMES, describeCompanionRank, MAX_COMPANION_RANK } from '../../config/companions';
 import { MarketProgress, marketProgress, emptyMarketProfile } from '../../core/MarketProgress';
 import type { Vector2Like } from '../../core/types';
 import { CollisionSystem } from '../../systems/CollisionSystem';
@@ -324,7 +324,10 @@ export class GameScene extends Phaser.Scene {
     window.addEventListener('keydown', this.handleSpaceDash);
     this.input.on('pointerdown', this.handlePointerDown);
     if (import.meta.env.DEV && new URLSearchParams(location.search).get('review') === 'gameover') this.input.keyboard?.on('keydown-F10', this.finishReviewRun);
-    if (review !== null) this.setupReview(review);
+    if (review !== null) {
+      this.setupReview(review);
+      this.gameManager.syncCompanionToLevel();
+    }
     this.cameras.main.centerOn(this.player.position.x, this.player.position.y);
     (this.cameras.main as unknown as { preRender?: () => void }).preRender?.();
     if (!this.reviewNoEnemies) {
@@ -645,7 +648,7 @@ export class GameScene extends Phaser.Scene {
       for (const id of ['ribbon-sweep', 'inspiring-shout', 'dizzying-flurry'] as AbilityId[]) {
         this.gameManager.playerStats.abilityRanks[id] = rank as AbilityRank;
       }
-      this.gameManager.level = 12; this.gameManager.syncCompanionToLevel();
+      this.gameManager.level = 12;
       // Level 12 would otherwise summon the boss arena, which clears the reviewed crowd.
       this.gameManager.playerStats.health = this.gameManager.playerStats.maxHealth = 100000;
       this.gameManager.xpToNextLevel = 100000;
@@ -1028,8 +1031,9 @@ export class GameScene extends Phaser.Scene {
     }
     const grewTo = this.gameManager.consumeCompanionGrowth();
     const stats = this.gameManager.playerStats;
+    const growth = grewTo === AWAKENING_RANK ? 'awakened at' : grewTo === MAX_COMPANION_RANK ? 'ascended at' : 'grew to';
     const note = grewTo
-      ? `${COMPANION_NAMES[stats.companionId]} grew to rank ${grewTo} — ${describeCompanionRank(stats.companionId, grewTo, stats)}.`
+      ? `${COMPANION_NAMES[stats.companionId]} ${growth} rank ${grewTo}/${MAX_COMPANION_RANK} — ${describeCompanionRank(stats.companionId, grewTo, stats)}.`
       : undefined;
     this.uiManager.showLevelUp(
       choices,

@@ -1,6 +1,6 @@
-# Eight woodland abilities
+# Woodland abilities
 
-Both wanderers choose a primary arm on the title screen: Spell Charm or Heartwood Crossbow. The eight woodland abilities still unlock the same way. Each run starts with all ranks at zero. A first selection unlocks an ability, and two more selections improve it to rank three. No extra in-run controls are needed.
+Wanderers choose a primary arm on the title screen. Each run starts with woodland abilities at rank zero. A first selection unlocks an ability, and later selections can raise it to rank 10. The first three ranks of the shared abilities are listed below. Bound companions start at rank 1 and grow with the wanderer's level. See [Bound companions](companions-and-ron.md).
 
 ## Primary arms
 
@@ -22,9 +22,8 @@ Crossbow quarrels are faster and travel farther. Split Charm, Sharper Spell and 
 | Acorn Shower | 24 damage, radius 60 | 32 damage, radius 75 | 40 damage, radius 90 |
 | Barkskin Ward | 18-second recharge | 14-second recharge | 10-second recharge |
 | Woodland Magnet | Every 10 seconds, range 450 | Every 8 seconds, range 600 | Every 6 seconds, range 750 |
-| Mystery’s Double Pounce | Second hit deals 60% damage | 80% damage | 100% damage |
 
-The complete values, names and card descriptions live in `src/game/config/abilities.ts`. The three-card selection reserves an eligible new ability or Mystery recruitment and an eligible rank increase before filling remaining slots. Rank-three abilities, already-recruited Mystery, unavailable Double Pounce, and ineffective Quicker Hex upgrades are excluded. Existing stat upgrades remain repeatable.
+The complete values, names and card descriptions live in `src/game/config/abilities.ts`. The three-card selection reserves an eligible new ability and an eligible rank increase when available. Stat upgrades can appear again until they reach their limits.
 
 ## Combat integration
 
@@ -36,7 +35,7 @@ The complete values, names and card descriptions live in `src/game/config/abilit
 - Acorns cast every four seconds at a target within 420 pixels. The visible 0.45-second warning stays at the original location, even if the target moves or dies.
 - A newly acquired ward starts charged. Contact consumes it, grants 0.5 seconds of protection, and starts its recharge. Direct damage used by development review controls bypasses the ward.
 - Magnet pulses tag existing nearby crystals; those crystals travel at 600 pixels per second until collected. XP is awarded through normal collection, with surplus XP processed one level-up choice at a time.
-- Mystery’s upgrade requires recruitment and permits only one extra pounce per attack sequence. The extra target must be a different living enemy within 180 pixels of Mystery and the existing player-centered pounce range. A lost target causes the normal return; the second leap does not reset the attack cooldown.
+- Mystery can chain one extra pounce at rank 1. Her rank-5 and rank-10 milestones let her chain more pounces. Each new target must be a living enemy she has yet to hit in the chain, within 180 pixels of Mystery and within her pounce range from the player.
 
 All damage sources use the same defeat gate, and enemy destruction is deferred until the end of combat processing. Timers use gameplay time. Pausing, level-up selection, game over and the sprite debugger freeze simulation and presentation. Restart constructs fresh ranks, timers, hit histories and objects.
 
@@ -46,8 +45,8 @@ The renderer reuses its graphics and four firefly images, caps transient ability
 
 These routes and controls are development-only:
 
-- `?review=abilities` starts with all eight abilities at rank three. Use `&rank=1` or `&rank=2` for other ranks.
-- Add `&ability=ricochet-charm` (or any of the eight IDs in the configuration) to isolate an ability. Each supports all three ranks.
+- `?review=abilities` starts with the configured abilities at rank three. Use `&rank=1` or `&rank=2` for other ranks.
+- Add `&ability=ricochet-charm` to isolate an ability by ID.
 - `?review=ability-cards&rank=1` shows real unlock cards; ranks two and three show their corresponding offers. An `ability` parameter includes that requested ability among three real offers.
 - Add `&character=hailey` for Hailey; Code Wizard is the default. Add `&weapon=crossbow` to start with the Heartwood Crossbow.
 - Review buttons exercise movement trails, level-up selection, and death. Restart clears the review state and begins an ordinary run.
@@ -58,7 +57,7 @@ These routes and controls are development-only:
 
 Run `npm test` (or `node tests/run.cjs`). The existing TypeScript compiler builds the pure gameplay modules into ignored `artifacts/ability-tests`, then Node’s built-in test runner executes the checks. No new testing dependencies are required.
 
-The suite covers three unique offers and category reservations across 3,500 simulated level-ups, all rank caps and descriptions, stale selections, Mystery gating, cooldown limits, queued XP, shield protection/recharge/pause, ricochet targeting and damage, single-award defeats, orbit hit intervals, slowing and expiry, spore movement/caps/overlap/frame-rate-independent lifetime damage, acorn targeting, magnet timing, chained pounce eligibility, and fresh-run state.
+The suite covers three unique offers and category reservations across 3,500 simulated level-ups, all rank caps and descriptions, stale selections, cooldown limits, queued XP, shield protection/recharge/pause, ricochet targeting and damage, single-award defeats, orbit hit intervals, slowing and expiry, spore movement/caps/overlap/frame-rate-independent lifetime damage, acorn targeting, magnet timing, chained pounce eligibility, and fresh-run state.
 
 ## Local verification — September 6, 2026
 

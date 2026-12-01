@@ -146,7 +146,7 @@ export class StartScene extends Phaser.Scene {
         </section>
         <footer class="title-footer">
           <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to wander <i></i> Your arm fires on its own</span>
-          <span class="mystery-hint">${icon('paw')} Your companion grows stronger every three levels.</span>
+          <span class="mystery-hint">${icon('paw')} Your companion levels up with you through level 10.</span>
         </footer>
         <div class="title-pollen" aria-hidden="true">${'<i></i>'.repeat(12)}</div>
       </main>`;

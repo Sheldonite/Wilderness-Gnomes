@@ -194,8 +194,9 @@ export class UIManager {
           <div class="hero-info">
             <div class="health-heading"><strong>${character.name}</strong><span class="health-value"></span></div>
             <div class="health-track" role="progressbar" aria-label="Health" aria-valuemin="0"><div class="health-fill"></div></div>
-            <div class="companion-badge"><img src="${this.companionPortrait}" alt=""><span class="companion-name"></span><span class="companion-pips" aria-hidden="true"></span>
-              <span class="visually-hidden"><span class="companion-rank"></span> <span class="companion-detail"></span></span></div>
+            <div class="companion-badge"><img src="${this.companionPortrait}" alt="">
+              <span class="companion-caption"><span class="companion-name"></span> <span class="companion-rank"></span></span>
+              <span class="companion-pips" aria-hidden="true"></span><span class="companion-detail visually-hidden"></span></div>
           </div>
         </section>
         <div class="status-strip" aria-label="Active effects and cooldowns" hidden>
@@ -368,7 +369,7 @@ export class UIManager {
     const arm = (WEAPONS as Record<string, (typeof WEAPONS)['spell'] | undefined>)[this.gameManager.playerStats.weaponId] ?? WEAPONS.spell;
     list.insertAdjacentHTML('beforeend', `<p class="companion-journal">${icon(arm.icon)} ${arm.name} · ${arm.shortTrait}</p>`);
     const stats = this.gameManager.playerStats;
-    list.insertAdjacentHTML('beforeend', `<p class="companion-journal">${icon('paw')} ${COMPANION_NAMES[stats.companionId]} · rank ${stats.companionRank} of ${MAX_COMPANION_RANK} · ${describeCompanionRank(stats.companionId, stats.companionRank, stats)}</p>`);
+    list.insertAdjacentHTML('beforeend', `<p class="companion-journal">${icon('paw')} ${COMPANION_NAMES[stats.companionId]} · Rank ${stats.companionRank}/${MAX_COMPANION_RANK} · ${describeCompanionRank(stats.companionId, stats.companionRank, stats)}</p>`);
     const owned = ownedUpgrades(stats);
     if (owned.length) list.insertAdjacentHTML('beforeend', `<div class="ability-journal" role="region" tabindex="0" aria-label="Your upgrades">${owned.map(id => {
       const journalIcon = WEAPON_STAT_UPGRADES[stats.weaponId]?.[id]?.icon ?? UPGRADE_ICONS[id];
@@ -900,16 +901,16 @@ export class UIManager {
     this.buildFingerprint = key;
     const name = COMPANION_NAMES[stats.companionId];
     this.query('.companion-name').textContent = name;
-    const nextAt = levelForCompanionRank(stats.companionRank + 1);
-    const rank = stats.companionRank >= MAX_COMPANION_RANK
-      ? `Rank ${MAX_COMPANION_RANK} · fully grown` : `Rank ${stats.companionRank} · grows at level ${nextAt}`;
+    const rank = `Rank ${stats.companionRank}/${MAX_COMPANION_RANK}`;
+    const fullyGrown = stats.companionRank >= MAX_COMPANION_RANK;
+    const growth = fullyGrown ? 'Fully grown' : `Grows at level ${levelForCompanionRank(stats.companionRank + 1)}`;
     this.query('.companion-rank').textContent = rank;
-    const feather = stats.hasFrankieCompanion ? ` · +${Math.min(BALANCE.companion.frankieFeatherCap, stats.frankieFeatherBonus)} feather damage` : '';
+    const featherCap = fullyGrown ? BALANCE.companion.frankieAscendedFeatherCap : BALANCE.companion.frankieFeatherCap;
+    const feather = stats.hasFrankieCompanion ? ` · +${Math.min(featherCap, stats.frankieFeatherBonus)} feather damage` : '';
     const detail = `${describeCompanionRank(stats.companionId, stats.companionRank, stats)}${feather}`;
-    this.query('.companion-detail').textContent = detail;
-    // One dot per rank; the full story is a hover away, and always in the pause menu.
+    this.query('.companion-detail').textContent = `${growth} · ${detail}`;
     this.query('.companion-pips').innerHTML = Array.from({ length: MAX_COMPANION_RANK }, (_, i) => `<i${i < stats.companionRank ? ' class="on"' : ''}></i>`).join('');
-    this.query('.companion-badge').title = `${name} · ${rank}\n${detail}`;
+    this.query('.companion-badge').title = `${name} · ${rank}\n${growth} · ${detail}`;
   }
 
   private createOverlay(title: string, body: string, eyebrow: string, emblem: string, className: string): HTMLElement {

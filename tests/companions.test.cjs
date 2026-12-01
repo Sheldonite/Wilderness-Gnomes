@@ -21,7 +21,7 @@ test('every wanderer is bound to one companion from the first step of the run', 
     const stats = new GameManager('spell', undefined, character).playerStats;
     assert.equal(stats.characterId, character);
     assert.equal(stats.companionId, COMPANION_BY_CHARACTER[character]);
-    assert.equal(stats.companionRank, 0, `${character} starts at rank 0`);
+    assert.equal(stats.companionRank, 1, `${character} starts at rank 1`);
   }
   // An unknown id must still produce a playable run rather than a companionless one.
   assert.equal(new GameManager('spell', undefined, 'nobody').playerStats.companionId, 'mystery');
@@ -41,48 +41,46 @@ test('companions are never offered as upgrade cards on any wanderer', () => {
   }
 });
 
-test('a companion gains a rank every three levels and stops at ten', () => {
-  assert.equal(COMPANION_LEVELS_PER_RANK, 3);
-  assert.equal(companionRankForLevel(1), 0);
-  assert.equal(companionRankForLevel(2), 0);
-  assert.equal(companionRankForLevel(3), 1);
-  assert.equal(companionRankForLevel(5), 1);
-  assert.equal(companionRankForLevel(6), 2);
-  assert.equal(companionRankForLevel(30), MAX_COMPANION_RANK);
+test('companion rank matches the player level up to rank ten', () => {
+  assert.equal(COMPANION_LEVELS_PER_RANK, 1);
+  assert.equal(MAX_COMPANION_RANK, 10);
+  for (let level = 1; level <= MAX_COMPANION_RANK; level++) {
+    assert.equal(companionRankForLevel(level), level);
+    assert.equal(levelForCompanionRank(level), level);
+  }
+  assert.equal(companionRankForLevel(11), MAX_COMPANION_RANK);
   assert.equal(companionRankForLevel(99), MAX_COMPANION_RANK);
-  assert.equal(levelForCompanionRank(4), 12);
-  assert.ok(companionPower(10) > companionPower(0));
+  assert.ok(companionPower(10) > companionPower(1));
 });
 
-test('levelling the run raises the companion rank and announces each growth once', () => {
-  const game = new GameManager('spell', undefined, 'wizard');
-  const stats = game.playerStats;
-  const reached = [];
-  for (let level = 2; level <= 13; level++) {
-    game.addXp(game.xpToNextLevel - game.xp);
-    assert.equal(game.level, level);
-    assert.equal(stats.companionRank, companionRankForLevel(level), `level ${level}`);
-    const grew = game.consumeCompanionGrowth();
-    if (grew) reached.push([level, grew]);
-    // The announcement is drained, so the same growth is never reported twice.
-    assert.equal(game.consumeCompanionGrowth(), 0);
-    game.resumeAfterUpgrade();
+test('levelling grows all four companions through rank ten and announces each rank increase once', () => {
+  for (const character of CHARACTERS) {
+    const game = new GameManager('spell', undefined, character);
+    const stats = game.playerStats;
+    assert.equal(game.consumeCompanionGrowth(), 0, `${stats.companionId} at the start of the run`);
+    for (let level = 2; level <= 13; level++) {
+      const context = `${stats.companionId} at level ${level}`;
+      game.addXp(game.xpToNextLevel - game.xp);
+      assert.equal(game.level, level, context);
+      assert.equal(stats.companionRank, Math.min(level, 10), context);
+      assert.equal(game.consumeCompanionGrowth(), level <= 10 ? level : 0, context);
+      assert.equal(game.consumeCompanionGrowth(), 0, context);
+      game.resumeAfterUpgrade();
+    }
   }
-  assert.deepEqual(reached, [[3, 1], [6, 2], [9, 3], [12, 4]]);
 });
 
 test('Mystery grows stronger and quicker with rank, without any upgrade being picked', () => {
   const game = new GameManager('spell', undefined, 'wizard'), stats = game.playerStats;
   const baseDamage = stats.mysteryDamage, baseCooldown = stats.mysteryCooldownMs;
-  game.level = 30; game.syncCompanionToLevel();
+  game.level = 10; game.syncCompanionToLevel();
   assert.equal(stats.companionRank, MAX_COMPANION_RANK);
   assert.ok(stats.mysteryDamage > baseDamage * 2, `${stats.mysteryDamage} vs ${baseDamage}`);
   assert.ok(stats.mysteryCooldownMs < baseCooldown);
   assert.equal(Object.keys(stats.upgradeCounts).length, 0);
 });
 
-test('Frankie flies alone at rank 0 and reaches the full flock by rank 8', () => {
-  assert.equal(frankieBirdsForRank(0), 1);
+test('Frankie flies alone at rank 1 and reaches the full flock by rank 8', () => {
   assert.equal(frankieBirdsForRank(1), 1);
   assert.equal(frankieBirdsForRank(2), 2);
   assert.equal(frankieBirdsForRank(8), BALANCE.companion.frankieMaxBirds);
@@ -115,7 +113,7 @@ test('Tobias cruises beside Ron, torpedoes a nearby foe, then drifts back', () =
 test('Tobias hits harder at higher companion rank and leaves a trail of stirred air', () => {
   const game = new GameManager('spell', undefined, 'ron'), stats = game.playerStats;
   const base = new TobiasSwim(stats).damage;
-  game.level = 30; game.syncCompanionToLevel();
+  game.level = 10; game.syncCompanionToLevel();
   const grown = new TobiasSwim(stats).damage;
   assert.ok(grown > base * 2, `${grown} vs ${base}`);
 

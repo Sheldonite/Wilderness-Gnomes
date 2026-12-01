@@ -17,10 +17,9 @@ test("Midnight's swat grows by itself as Hailey levels up, and resets each run",
   const cat = new MidnightBehavior(player, undefined, game.playerStats);
   const start = cat.swatPower.damage;
   game.addXp(game.xpToNextLevel); game.resumeAfterUpgrade();
-  game.addXp(game.xpToNextLevel); game.resumeAfterUpgrade();
-  assert.equal(game.level, 3); assert.equal(game.playerStats.companionRank, 1);
+  assert.equal(game.level, 2); assert.equal(game.playerStats.companionRank, 2);
   assert.ok(cat.swatPower.damage > start, 'stronger without picking any card');
-  assert.equal(new GameManager('spell', undefined, 'hailey').playerStats.companionRank, 0);
+  assert.equal(new GameManager('spell', undefined, 'hailey').playerStats.companionRank, 1);
 });
 
 test('companion rank grows reach and damage on the existing companion, without duplicate hits', () => {

@@ -5,8 +5,7 @@ import type { CompanionId, PlayerCharacterId, PlayerStats } from '../core/types'
 
 /**
  * Every wanderer travels with one companion, always, from the first step of a run. Companions
- * are no longer offered as upgrade cards: each one grows on its own every few levels, so the
- * choice of wanderer is the choice of companion.
+ * rank up automatically with their wanderer through level 10.
  */
 export const COMPANION_BY_CHARACTER: Record<PlayerCharacterId, CompanionId> = {
   wizard: 'mystery',
@@ -23,8 +22,8 @@ export const COMPANION_NAMES: Record<CompanionId, string> = {
 };
 
 
-/** One companion rank for every this many player levels. Level 3 gives rank 1, level 30 rank 10. */
-export const COMPANION_LEVELS_PER_RANK = 3;
+/** Companions start at rank 1 and gain one rank per player level. */
+export const COMPANION_LEVELS_PER_RANK = 1;
 export const MAX_COMPANION_RANK = 10;
 
 export function companionRankForLevel(level: number): number {
@@ -37,7 +36,7 @@ export function levelForCompanionRank(rank: number): number {
   return Math.min(MAX_COMPANION_RANK, Math.max(0, rank)) * COMPANION_LEVELS_PER_RANK;
 }
 
-/** Damage and effect multiplier a companion carries at the given rank. Rank 10 is 2.35x. */
+/** Damage and effect multiplier for companions that use it. Rank 10 is 2.5x. */
 export function companionPower(rank: number): number {
   return 1 + 0.15 * Math.max(0, Math.min(MAX_COMPANION_RANK, rank));
 }

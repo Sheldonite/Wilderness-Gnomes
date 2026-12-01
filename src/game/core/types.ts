@@ -55,10 +55,7 @@ export interface PlayerStats {
   characterId: PlayerCharacterId;
   /** The companion bound to that wanderer. Always present, never chosen. */
   companionId: CompanionId;
-  /**
-   * Companion strength, raised automatically every few levels rather than by an upgrade card. It also
-   * drives each companion's own skill: Mystery's chained pounces, Midnight's swat, and their awakenings.
-   */
+  /** Matches the player level through rank 10 and determines the companion's ability tier. */
   companionRank: number;
   hasMysteryCompanion: boolean;
   hasMidnightCompanion: boolean;

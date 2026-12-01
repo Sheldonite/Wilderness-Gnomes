@@ -1,12 +1,14 @@
 # Midnight companion
 
-Midnight is a separate, optional level-up recruitment, available to either wanderer. Mystery and Midnight can join the same run. Midnight follows on the player's right; Mystery keeps her existing pounce and follow behavior. Midnight does not unlock or inherit Mystery's Double Pounce upgrade.
+Midnight is Hailey's bound companion and follows on her right from the start of each run. Midnight starts at rank 1 of 10, gains one rank per player level, and reaches rank 10 when Hailey reaches level 10. See [Bound companions](companions-and-ron.md).
 
 ## Behavior
 
-Midnight walks at 260 pixels/second toward living enemies within 200 pixels of the player and returns when more than 280 pixels away. She stops within 42 pixels to swat, keeps her feet planted for the 480ms animation, and hits at 240ms. The strike deals 88 damage to enemies intersecting a 120-degree forward arc of radius 62; the cooldown is 850ms from the start of the swat. The attack uses the shared defeat gate, so overlapping spells and companion attacks cannot duplicate kills or XP. Pause freezes her movement, animation and swat effect. Restart clears her recruitment, sprite and attack state.
+Midnight walks at 260 pixels per second toward living enemies within 200 pixels of Hailey and returns when more than 280 pixels away. She starts a swat within 42 pixels. The attack hits 240 ms into the 480 ms swat with its aim locked when the swing begins.
 
-Values are centralized in `src/game/config/balance.ts`. No existing character images were replaced. Both cats participate in foreground-foliage fading and ground-shadow rendering. The pause menu identifies recruited companions and their attack styles.
+At rank 1, the swat deals 104 damage before loadout bonuses, reaches 65 pixels in a 120-degree arc, and has an 825 ms cooldown measured from the start of the swat. Each new rank adds 16 damage and 3 pixels of reach and shortens the cooldown by 25 ms. The arc widens to 180 degrees at rank 5 and covers the full circle at rank 10. The shared defeat gate prevents overlapping attacks from duplicating kills or XP. Pause freezes her movement and attack. A new run resets her to rank 1.
+
+Balance values and rank scaling live in `src/game/config/balance.ts` and `src/game/config/midnightSwat.ts`. Midnight participates in foreground-foliage fading and ground-shadow rendering. The pause menu lists her current swat effects.
 
 ## Artwork and prompts
 
@@ -27,13 +29,12 @@ Edit this sprite atlas. Change ONLY its background: replace every light gray/whi
 ## Review and checks
 
 - `?review=midnight-sprites`: all four walking and four swatting animations, plus a size comparison with Mystery.
-- `?review=midnight-upgrade&character=hailey`: choose her real recruitment card using mouse or 1/2/3.
-- `?review=midnight`: isolated companion combat.
+- `?review=midnight&character=hailey`: isolated companion combat.
 - `?review=companions`: both cats together. Append `&character=hailey` for Hailey.
 - Companion review controls exercise movement and game over; restarting begins an ordinary run. All fixtures are development-only.
 
-The automated suite contains 29 checks, including independent recruitment/reset, bounded approach speed, planted feet, one hit at the swat frame, all four directions, front-arc targeting, missed/dead targets, leash return, cooldown and shared kill accounting. Run `npm test` or `node tests/run.cjs`.
+Run `npm test` or `node tests/run.cjs` for tests covering companion binding and growth, swat timing, arc targeting, cooldown, and shared kill accounting.
 
-Manual verification: inspected all four walk and swat directions after correcting frame gutters. Recruited Midnight using the 1 key with Hailey; checked recruitment cards at 800x600 and 1280x720. Exercised both companions together with movement, confirmed both pause labels, and compared paused screenshots byte-for-byte (identical). Ending and restarting restored level 1, 100 health, and no companions. Browser error/warning logs were empty. Production preview loaded the normal title with review fixtures disabled. All 29 automated checks, TypeScript validation, and the production build passed.
+Historical artwork verification included inspecting all four walk and swat directions after correcting frame gutters and comparing paused screenshots from the two-cat review.
 
 Local screenshots: `artifacts/screenshots/midnight-upgrade.jpg` and `artifacts/screenshots/midnight-gameplay.jpg`.

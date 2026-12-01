@@ -20,11 +20,11 @@ test('Frankie comes with Sheldon and grows a bird every second rank, never as a 
   assert.ok(!upgrades.getAvailable(stats).some(u => u.id === 'gain-companion-frankie'));
   assert.ok(!upgrades.getAvailable(stats).some(u => u.id === 'frankie-flock'));
   const birdsAtLevel = (level) => { game.level = level; game.syncCompanionToLevel(); return stats.frankieCount; };
-  assert.equal(birdsAtLevel(2), 1);
-  assert.equal(birdsAtLevel(6), 2);
-  assert.equal(birdsAtLevel(12), 3);
-  assert.equal(birdsAtLevel(18), 4);
-  assert.equal(birdsAtLevel(24), 5);
+  assert.equal(birdsAtLevel(2), 2);
+  assert.equal(birdsAtLevel(3), 2);
+  assert.equal(birdsAtLevel(4), 3);
+  assert.equal(birdsAtLevel(6), 4);
+  assert.equal(birdsAtLevel(8), 5);
   assert.equal(birdsAtLevel(60), 5);
   assert.equal(new GameManager().playerStats.hasFrankieCompanion, false);
 });

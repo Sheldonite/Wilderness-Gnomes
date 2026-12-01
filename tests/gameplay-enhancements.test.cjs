@@ -540,7 +540,7 @@ test('Frankie Rank 5 Gale Stoop and Rank 10 Skypack Frenzy awakenings work and u
 
   // Rank 5: 50% splash in 70px gust
   const gm5 = new GameManager('spell', undefined, 'sheldon');
-  gm5.level = 15;
+  gm5.level = 5;
   gm5.syncCompanionToLevel();
   assert.equal(gm5.playerStats.companionRank, 5);
 
@@ -561,7 +561,7 @@ test('Frankie Rank 5 Gale Stoop and Rank 10 Skypack Frenzy awakenings work and u
 
   // Rank 10: 25% faster dive cooldown + feather cap raised to 60
   const gm10 = new GameManager('spell', undefined, 'sheldon');
-  gm10.level = 30;
+  gm10.level = 10;
   gm10.syncCompanionToLevel();
   const flock10 = new FrankieFlock(gm10.playerStats);
   assert.equal(flock10.featherCap, 60);
@@ -589,7 +589,7 @@ test('Tobias Rank 5 Tidal Wake and Rank 10 Leviathan Surge awakenings work and u
 
   // Rank 5: 60% splash AoE within 75px
   const gm5 = new GameManager('spell', undefined, 'ron');
-  gm5.level = 15;
+  gm5.level = 5;
   gm5.syncCompanionToLevel();
   const swim5 = new TobiasSwim(gm5.playerStats);
   const t1 = makeEnemy(1, 150, 0, 500, 12);
@@ -607,7 +607,7 @@ test('Tobias Rank 5 Tidal Wake and Rank 10 Leviathan Surge awakenings work and u
 
   // Rank 10: Leviathan Surge chains up to 2 extra nearby targets before returning
   const gm10 = new GameManager('spell', undefined, 'ron');
-  gm10.level = 30;
+  gm10.level = 10;
   gm10.syncCompanionToLevel();
   const swim10 = new TobiasSwim(gm10.playerStats);
   const c1 = makeEnemy(1, 120, 0, 1000, 12);

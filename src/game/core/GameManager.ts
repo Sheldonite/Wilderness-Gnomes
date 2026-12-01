@@ -114,30 +114,28 @@ export class GameManager {
       shrineAttackSpeedBonus: 0,
       shrineMoveSpeedBonus: 0
     };
-    this.applyCompanionRank();
+    this.applyCompanionRank(false);
   }
 
   /**
    * Companions grow by themselves. Recomputing from the level (rather than incrementing) keeps
    * skipped levels, boss level jumps and review shortcuts all consistent.
    */
-  private applyCompanionRank(): void {
+  private applyCompanionRank(announceGrowth = true): void {
     const stats = this.playerStats;
     const rank = companionRankForLevel(this.level);
-    if (rank === stats.companionRank && this.companionPrimed) return;
-    this.companionPrimed = true;
+    if (rank === stats.companionRank) return;
     const grew = rank > stats.companionRank;
     stats.companionRank = rank;
     const power = companionPower(rank);
     const bonuses = this.marketBonuses;
-    stats.mysteryDamage = BALANCE.companion.mysteryDamage * bonuses.mysteryDamageMultiplier * power;
+    stats.mysteryDamage = BALANCE.companion.mysteryDamage * power * bonuses.mysteryDamageMultiplier;
     stats.mysteryCooldownMs = Math.round(BALANCE.companion.mysteryCooldownMs / (1 + .03 * rank));
     stats.mysteryPounceRange = Math.round(BALANCE.companion.mysteryPounceRange * (1 + .02 * rank));
     if (stats.hasFrankieCompanion) stats.frankieCount = frankieBirdsForRank(rank);
-    if (grew) this.companionGrewTo = rank;
+    if (announceGrowth && grew) this.companionGrewTo = rank;
   }
 
-  private companionPrimed = false;
   /** Set when the companion just gained a rank, drained by the scene to announce it once. */
   private companionGrewTo = 0;
   consumeCompanionGrowth(): number {
@@ -271,7 +269,7 @@ export class GameManager {
   /** Review pages can set the level directly; keep the companion in step with it. */
   syncCompanionToLevel(): void {
     this.playerStats.level = this.level;
-    this.applyCompanionRank();
+    this.applyCompanionRank(false);
   }
 
   openChestUpgrade(source: 'chest' | 'boss' = 'chest'): boolean {

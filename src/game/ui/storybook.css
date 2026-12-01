@@ -316,10 +316,12 @@ button:focus-visible{outline:2px dashed var(--gold);outline-offset:5px}
 #ui-root .health-track{height:10px}
 #ui-root .health-fill{border-radius:4px;background:linear-gradient(180deg,#ff8f78,#cf3b33 55%,#962019);box-shadow:inset 0 1px 0 #ffc2b066}
 #ui-root.low-health .health-track{box-shadow:inset 0 1px 3px #000c,0 0 10px #ff5a4a}
-.companion-badge{display:flex;align-items:center;gap:6px;min-height:16px;cursor:default;pointer-events:auto}
-.companion-badge img{width:18px;height:18px;object-fit:contain;border-radius:50%;background:#140b05;border:1px solid #c9a15a88}
+.companion-badge{display:grid;grid-template-columns:18px minmax(0,1fr);align-items:center;gap:3px 6px;cursor:default;pointer-events:auto}
+.companion-badge img{grid-row:1 / 3;width:18px;height:18px;object-fit:contain;border-radius:50%;background:#140b05;border:1px solid #c9a15a88}
+.companion-caption{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 6px}
 .companion-name{font:600 12px var(--display);color:#f1e2c0}
-.companion-pips{display:flex;gap:2px;margin-left:auto}
+.companion-rank{font:700 11px var(--display);color:var(--gold);font-variant-numeric:tabular-nums;white-space:nowrap}
+.companion-pips{grid-column:2;display:flex;flex-wrap:wrap;gap:2px}
 .companion-pips i{width:6px;height:6px;border-radius:50%;background:#140b05;box-shadow:inset 0 0 0 1px #c9a15a66}
 .companion-pips i.on{background:var(--gold);box-shadow:0 0 3px #f2c86588}
 /* the clock, top centre: no box, just outlined text */
@@ -462,8 +464,7 @@ button:focus-visible{outline:2px dashed var(--gold);outline-offset:5px}
   #ui-root .health-heading{gap:4px}
   #ui-root .health-heading strong{font-size:13px}
   #ui-root .health-value{white-space:nowrap}
-  .companion-badge{display:grid;grid-template-columns:18px minmax(0,1fr);gap:2px 4px}
-  .companion-pips{grid-column:2;flex-wrap:wrap;margin:0}
+  .companion-badge{gap:2px 4px}
   .hud-top-right{display:flex;grid-area:1/2;flex-direction:column;align-items:flex-end;gap:6px}
   #ui-root .hud-controls{position:static;gap:5px}
   #ui-root .hud-controls .pause-button,#ui-root .mute-button{width:34px;height:34px}

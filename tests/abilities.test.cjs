@@ -47,9 +47,10 @@ test('no wanderer is ever offered a companion card at any level; companions grow
       assert.ok(!offers.some(id => petCard.test(id)), `${character} at level ${level} was offered ${offers.filter(id => petCard.test(id))}`);
     }
     const run = new GameManager('spell', undefined, character);
-    for (const [level, rank] of [[2, 0], [3, 1], [14, 4], [15, 5], [30, 10], [40, 10]]) {
+    for (const [level, rank] of [[2, 2], [5, 5], [10, 10], [40, 10]]) {
       run.level = level; run.syncCompanionToLevel();
       assert.equal(run.playerStats.companionRank, rank, `${character} at level ${level}`);
+      assert.equal(run.consumeCompanionGrowth(), 0, `${character} preview at level ${level}`);
     }
   }
 });
