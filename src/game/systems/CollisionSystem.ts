@@ -36,7 +36,7 @@ export class CollisionSystem {
     acorns: Acorn[] = []
   ): void {
     this.handleEnemySeparation(enemies);
-    this.handlePlayerEnemyContact(timeMs, player, gameManager, enemies);
+    this.handlePlayerEnemyContact(timeMs, player, gameManager, enemies, damage);
     if (gameManager.state !== 'Playing') return;
     this.handleAcornHits(player, gameManager, acorns);
     if (gameManager.state !== 'Playing') return;
@@ -51,7 +51,8 @@ export class CollisionSystem {
     timeMs: number,
     player: PlayerController,
     gameManager: GameManager,
-    enemies: EnemyController[]
+    enemies: EnemyController[],
+    damage: DealDamage
   ): void {
     for (const enemy of enemies) {
       if (enemy.isDead) {
@@ -63,7 +64,8 @@ export class CollisionSystem {
       if (enemy.stampedeLaneActive) enemy.resolveStampedeContact(contact);
       if (contact) {
         enemy.lastContactDamageAt = timeMs;
-        gameManager.damagePlayer(enemy.contactDamage, enemy.isBoss ? 'boss-contact' : 'contact');
+        const defense = gameManager.damagePlayer(enemy.contactDamage, enemy.isBoss ? 'boss-contact' : 'contact');
+        if (defense?.kind === 'parry') damage(enemy, defense.counterDamage, 'briar-guard');
         if (gameManager.state !== 'Playing') return;
       }
     }

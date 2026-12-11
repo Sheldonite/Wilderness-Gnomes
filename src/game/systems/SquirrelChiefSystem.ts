@@ -140,6 +140,7 @@ export class SquirrelChiefSystem {
     const aim = this.encounter.barrageAim;
     if (aim && phase === 'barrageWindup' && this.boss) {
       const origin = this.boss.position;
+      const launchY = origin.y - SQUIRREL_CHIEF_LOOK.barrageLaunchHeight;
       const base = Math.atan2(aim.y, aim.x);
       const count = SQUIRREL_CHIEF.barrageCount;
       for (let i = 0; i < count; i++) {
@@ -147,9 +148,16 @@ export class SquirrelChiefSystem {
           base -
           SQUIRREL_CHIEF.barrageSpread / 2 +
           (i * SQUIRREL_CHIEF.barrageSpread) / Math.max(1, count - 1);
+        const dx = Math.cos(a), dy = Math.sin(a);
+        const startX = origin.x + dx * 18, startY = launchY + dy * 18;
+        const endX = origin.x + dx * 280, endY = launchY + dy * 280;
         this.graphics
-          .lineStyle(2.5, SQUIRREL_CHIEF_LOOK.acornWarnColor, 0.65)
-          .lineBetween(origin.x, origin.y, origin.x + Math.cos(a) * 280, origin.y + Math.sin(a) * 280);
+          .lineStyle(4.5, SQUIRREL_CHIEF_LOOK.acornWarnEdge, 0.61)
+          .lineBetween(startX, startY, endX, endY)
+          .lineStyle(1.6, SQUIRREL_CHIEF_LOOK.acornWarnColor, 0.9)
+          .lineBetween(startX, startY, endX, endY)
+          .lineBetween(endX - dx * 10 - dy * 5, endY - dy * 10 + dx * 5, endX, endY)
+          .lineBetween(endX - dx * 10 + dy * 5, endY - dy * 10 - dx * 5, endX, endY);
       }
     }
   }

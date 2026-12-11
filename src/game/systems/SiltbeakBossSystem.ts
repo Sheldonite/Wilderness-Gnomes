@@ -6,7 +6,7 @@ import { SILTBEAK_DEFEAT_POSE_MS, SILTBEAK_FOOT, SILTBEAK_SCALE, SILTBEAK_TEXTUR
 import { scaledBossHealth } from '../core/EnemyScaling';
 import type { GameManager } from '../core/GameManager';
 import type { SceneryNavigation } from '../core/SceneryNavigation';
-import { backwashStrips, SiltbeakEncounter, type SiltbeakMudPatch } from '../core/SiltbeakEncounter';
+import { backwashStrips, SiltbeakEncounter, type SiltbeakHit, type SiltbeakMudPatch } from '../core/SiltbeakEncounter';
 import type { Vector2Like } from '../core/types';
 import type { EnemyController } from '../entities/EnemyController';
 import { SiltbeakBoss } from '../entities/SiltbeakBoss';
@@ -45,7 +45,7 @@ export class SiltbeakBossSystem {
   private celebrationMs = 0;
 
   constructor(private readonly scene: Phaser.Scene, private readonly game: GameManager, private readonly navigation: SceneryNavigation,
-    private readonly hitPlayer: (damage: number) => void) {
+    private readonly hitPlayer: SiltbeakHit) {
     this.clearingArt = scene.add.graphics().setDepth(LOOK.depth.terrain + 1);
     this.attackArt = scene.add.graphics().setDepth(LOOK.depth.spell + 1);
     this.attackEdges = scene.add.graphics().setDepth(LOOK.depth.canopy + 1);

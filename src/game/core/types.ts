@@ -14,7 +14,9 @@ export type UpgradeId =
 
 export type AbilityId = 'ricochet-charm' | 'firefly-orbit' | 'bramble-snare' | 'spore-trail'
   | 'acorn-shower' | 'barkskin-ward' | 'woodland-magnet'
-  | 'ribbon-sweep' | 'inspiring-shout' | 'dizzying-flurry';
+  | 'ribbon-sweep' | 'inspiring-shout' | 'dizzying-flurry' | 'briar-guard';
+
+export type PlayerDefense = { kind: 'dodge' } | { kind: 'parry'; counterDamage: number };
 
 /** Every wanderer, and the one companion bound to each of them. */
 export type PlayerCharacterId = 'wizard' | 'hailey' | 'sheldon' | 'ron';

@@ -2,25 +2,27 @@ import { displayDamage } from './combatDisplay';
 import type { AbilityId, AbilityRank, AbilityRanks, PlayerCharacterId, WeaponId } from '../core/types';
 
 export const ABILITY_IDS: AbilityId[] = ['ricochet-charm', 'firefly-orbit', 'bramble-snare', 'spore-trail',
-  'acorn-shower', 'barkskin-ward', 'woodland-magnet',
+  'acorn-shower', 'barkskin-ward', 'woodland-magnet', 'briar-guard',
   'ribbon-sweep', 'inspiring-shout', 'dizzying-flurry'];
 
 /**
- * Abilities that belong to one wanderer alone. Everything not listed here is offered to all of
- * them. Ron's three performance skills are the reason to play the bard. Companions are never
- * upgrade cards: they grow with the player's level (see config/companions.ts).
+ * Abilities that belong to one wanderer alone. Companions grow with the player's level
+ * (see config/companions.ts).
  */
 export const CHARACTER_ONLY_ABILITIES: Partial<Record<AbilityId, PlayerCharacterId>> = {
   'ribbon-sweep': 'ron',
   'inspiring-shout': 'ron',
   'dizzying-flurry': 'ron'
 };
-export const abilityAllowed = (id: AbilityId, characterId: PlayerCharacterId): boolean =>
-  CHARACTER_ONLY_ABILITIES[id] === undefined || CHARACTER_ONLY_ABILITIES[id] === characterId;
+export function abilityAllowed(id: AbilityId, characterId: PlayerCharacterId, weaponId: WeaponId = 'spell'): boolean {
+  if (id === 'briar-guard') return weaponId === 'sword';
+  if (id === 'ricochet-charm') return weaponId !== 'sword';
+  return CHARACTER_ONLY_ABILITIES[id] === undefined || CHARACTER_ONLY_ABILITIES[id] === characterId;
+}
 export const ABILITY_NAMES: Record<AbilityId, string> = {
   'ricochet-charm': 'Ricochet Charm', 'firefly-orbit': 'Firefly Orbit', 'bramble-snare': 'Bramble Snare',
   'spore-trail': 'Spore Trail', 'acorn-shower': 'Acorn Shower', 'barkskin-ward': 'Barkskin Ward',
-  'woodland-magnet': 'Woodland Magnet',
+  'woodland-magnet': 'Woodland Magnet', 'briar-guard': 'Briar Guard',
   'ribbon-sweep': 'Ribbon Sweep', 'inspiring-shout': 'Inspiring Shout', 'dizzying-flurry': 'Dizzying Flurry'
 };
 
@@ -36,13 +38,13 @@ export const ASCENSION_PLAYER_LEVEL = 10;
 export const AWAKENING_NAMES: Record<AbilityId, string> = {
   'ricochet-charm': 'Chain Lightning', 'firefly-orbit': 'Firefly Swarm', 'bramble-snare': 'Thornwall',
   'spore-trail': 'Fungal Bloom', 'acorn-shower': 'Oak Fall', 'barkskin-ward': 'Living Bark',
-  'woodland-magnet': 'Harvest Wind',
+  'woodland-magnet': 'Harvest Wind', 'briar-guard': 'Thornsteel Guard',
   'ribbon-sweep': 'Ribbon Cyclone', 'inspiring-shout': 'Rally Anthem', 'dizzying-flurry': 'Dizzying Vortex'
 };
 export const ASCENSION_NAMES: Record<AbilityId, string> = {
   'ricochet-charm': 'Storm Front', 'firefly-orbit': 'Firefly Inferno', 'bramble-snare': 'Thornheart',
   'spore-trail': 'Mycelium Tide', 'acorn-shower': 'Worldtree Fall', 'barkskin-ward': 'Heartwood',
-  'woodland-magnet': 'Gale Harvest',
+  'woodland-magnet': 'Gale Harvest', 'briar-guard': 'Ironbriar Reversal',
   'ribbon-sweep': 'Aurora Sweep', 'inspiring-shout': 'Grand Finale', 'dizzying-flurry': 'Carnival Maelstrom'
 };
 export const isAwakened = (rank: number): boolean => rank >= AWAKENING_RANK;
@@ -53,6 +55,21 @@ export const awakeningTier = (rank: number): number => isAscended(rank) ? 1 : is
 export const rankUnlocked = (rank: number, playerLevel: number): boolean => rank <= AWAKENING_RANK || playerLevel >= ASCENSION_PLAYER_LEVEL;
 export const tierName = (id: AbilityId, rank: number): string | undefined =>
   isAscended(rank) ? ASCENSION_NAMES[id] : isAwakened(rank) ? AWAKENING_NAMES[id] : undefined;
+
+export const BRIAR_GUARD = {
+  dodgeChance: [0, .15, .16, .17, .18, .19, .20, .21, .22, .23, .25],
+  parryChance: [0, .10, .11, .12, .13, .14, .15, .16, .17, .18, .20],
+  counterScale: [0, .5, .5, .5, .5, .75, .75, .75, .75, .75, 1]
+} as const;
+
+export function briarGuardSummary(rank: number): string {
+  const { dodgeChance, parryChance, counterScale } = BRIAR_GUARD;
+  return `Melee · ${Math.round(dodgeChance[rank] * 100)}% dodge · ${Math.round(parryChance[rank] * 100)}% parry · ${Math.round(counterScale[rank] * 100)}% sword damage on counter`;
+}
+
+function describeBriarGuard(rank: number): string {
+  return `${briarGuardSummary(rank)}. Parries block the hit and counter attackers in sword reach.`;
+}
 
 export const ABILITIES = {
   ricochet: { range: 220, retention: .7,
@@ -121,6 +138,7 @@ export function describeAwakening(id: AbilityId, rank: number, weaponId: WeaponI
       return `${name}: every ${o.cooldownMs / 1000}s a mighty acorn lands for ${displayDamage(c.acorn.damage[rank])} damage across ${c.acorn.radius[rank]} pixels, rolls onward for ${o.rollMs / 1000}s crushing everything in its path, then shatters into ${o.shardCount} ordinary acorns.`; }
     case 'barkskin-ward': { const b = c.ward.bark[t];
       return `${name}: the ward holds ${b.leaves} leaves, each blocking one hit, regrowing one every ${c.ward.rechargeMs[rank] / 1000}s. When the last leaf falls, a burst deals ${displayDamage(b.burstDamage)} damage to every foe within ${b.burstRange} pixels, throws them back and roots them for ${b.rootMs / 1000}s.`; }
+    case 'briar-guard': return `${name}: ${describeBriarGuard(rank)}`;
     case 'woodland-magnet': { const h = c.magnet.harvest[t];
       const damage = weaponId === 'sword' ? 'sword' : 'projectile';
       return `${name}: a constant wind draws every crystal within ${c.magnet.range[rank]} pixels to you. Each crystal adds ${h.bonusPerCrystal * 100}% ${damage} damage for ${h.durationMs / 1000}s, up to ${pct(h.maxBonus)}%${h.healPerCrystal ? `, and heals ${h.healPerCrystal}` : ''}.`; }
@@ -151,6 +169,7 @@ export function describeAbility(id: AbilityId, rank: AbilityRank, weaponId: Weap
     case 'spore-trail': return `Moving leaves mushroom patches for 3s, dealing ${displayDamage(ABILITIES.spore.damagePerSecond[rank])} damage per second.`;
     case 'acorn-shower': return `Every 4s, a falling acorn deals ${displayDamage(ABILITIES.acorn.damage[rank])} area damage within ${ABILITIES.acorn.radius[rank]} pixels.`;
     case 'barkskin-ward': return `Block a hit and gain 0.5s protection. The leafy shield recharges in ${ABILITIES.ward.rechargeMs[rank] / 1000}s.`;
+    case 'briar-guard': return describeBriarGuard(rank);
     case 'woodland-magnet': return `Every ${ABILITIES.magnet.cooldownMs[rank] / 1000}s, draw XP crystals from ${ABILITIES.magnet.range[rank]} pixels away.`;
     case 'ribbon-sweep': return `Every ${ABILITIES.ribbon.cooldownMs / 1000}s, sweep the ribbon staff through a wide arc ahead for ${displayDamage(ABILITIES.ribbon.damage[rank])} damage, throwing foes back ${ABILITIES.ribbon.knockback[rank]} pixels.`;
     case 'inspiring-shout': return `Every ${ABILITIES.shout.cooldownMs / 1000}s, call out for ${ABILITIES.shout.durationMs / 1000}s: attack ${Math.round(ABILITIES.shout.attackSpeed[rank] * 100)}% faster and move ${Math.round(ABILITIES.shout.moveSpeed[rank] * 100)}% faster.`;

@@ -12,10 +12,18 @@ export interface AbilityEnemy extends CombatTarget {
 export interface MagnetPickup { position: Vector2Like; isCollected: boolean; attract(): void; }
 export interface Patch extends Vector2Like { bornAt: number; expiresAt: number; radius: number; strength: number; }
 export interface SporePatch extends Patch { trailAngle: number; }
-export interface Acorn extends Vector2Like { landsAt: number; radius: number; damage: number; oak?: boolean; }
+type OakTier = 'oak' | 'worldtree';
+export interface Acorn extends Vector2Like {
+  landsAt: number; radius: number; damage: number; oak?: OakTier; shardOrigin?: Vector2Like;
+}
 /** Oak Fall: the great acorn rolling on after impact. */
-export interface Roller extends Vector2Like { dx: number; dy: number; endsAt: number; radius: number; damage: number; hit: Set<number>; }
-export interface AbilityEvent { kind: 'magnet' | 'impact'; position: Vector2Like; radius: number; }
+export interface Roller extends Vector2Like {
+  dx: number; dy: number; bornAt: number; endsAt: number; radius: number; damage: number; hit: Set<number>; oak: OakTier;
+}
+export interface AcornEvent {
+  kind: 'impact' | 'shatter'; position: Vector2Like; radius: number; oak?: OakTier; shard?: boolean;
+}
+export type AbilityEvent = AcornEvent | { kind: 'magnet'; position: Vector2Like; radius: number; };
 /** Ron: one swing of the ribbon staff, kept so the renderer can trail it behind him. */
 export interface RibbonArc { position: Vector2Like; angle: number; arc: number; range: number; bornAt: number; expiresAt: number; echo: boolean; }
 /** Ron: the ring of sound that opens an Inspiring Shout. */
@@ -139,7 +147,9 @@ export class AbilitySimulation {
     if (this.ready('acorn-shower')) {
       const target = this.closest(position, enemies, ABILITIES.acorn.targetRange);
       if (target) {
-        this.acorns.push({ ...target.position, landsAt: this.elapsedMs + ABILITIES.acorn.warningMs, oak: this.tier('acorn-shower') >= 0,
+        const tier = this.tier('acorn-shower');
+        this.acorns.push({ ...target.position, landsAt: this.elapsedMs + ABILITIES.acorn.warningMs,
+          oak: tier === 1 ? 'worldtree' : tier === 0 ? 'oak' : undefined,
           radius: ABILITIES.acorn.radius[ranks['acorn-shower']], damage: ABILITIES.acorn.damage[ranks['acorn-shower']] });
         this.due.set('acorn-shower', this.elapsedMs + this.acornCooldown());
       }
@@ -203,13 +213,13 @@ export class AbilitySimulation {
     for (const acorn of this.acorns) {
       if (acorn.landsAt > this.elapsedMs) continue;
       for (const enemy of enemies) if (!enemy.isDead && distanceSq(enemy.position, acorn) <= (acorn.radius + enemy.radius) ** 2) damage(enemy, acorn.damage, 'acorn-shower');
-      this.events.push({ kind: 'impact', position: acorn, radius: acorn.radius });
+      this.events.push({ kind: 'impact', position: acorn, radius: acorn.radius, oak: acorn.oak, shard: Boolean(acorn.shardOrigin) });
       if (acorn.oak && oak) {
         // Oak Fall: keep rolling away from the player, crushing whatever is in the way.
         const dir = normalize(acorn.x - position.x, acorn.y - position.y);
         const heading = dir.x === 0 && dir.y === 0 ? { x: 1, y: 0 } : dir;
-        this.rollers.push({ x: acorn.x, y: acorn.y, dx: heading.x, dy: heading.y, endsAt: this.elapsedMs + oak.rollMs,
-          radius: oak.rollRadius, damage: acorn.damage, hit: new Set() });
+        this.rollers.push({ x: acorn.x, y: acorn.y, dx: heading.x, dy: heading.y, bornAt: this.elapsedMs, endsAt: this.elapsedMs + oak.rollMs,
+          radius: oak.rollRadius, damage: acorn.damage, hit: new Set(), oak: acorn.oak });
       }
     }
     this.acorns = this.acorns.filter(a => a.landsAt > this.elapsedMs);
@@ -224,12 +234,14 @@ export class AbilitySimulation {
       if (roller.endsAt <= this.elapsedMs) {
         // shatter into ordinary acorns around the resting point (the strongest pre-awakening acorn)
         const shardRank = 4;
+        const shardOrigin = { x: roller.x, y: roller.y };
         for (let i = 0; i < o.shardCount; i++) {
           const a = i / o.shardCount * Math.PI * 2;
           this.acorns.push({ x: roller.x + Math.cos(a) * o.shardSpread, y: roller.y + Math.sin(a) * o.shardSpread,
-            landsAt: this.elapsedMs + ABILITIES.acorn.warningMs, radius: ABILITIES.acorn.radius[shardRank], damage: ABILITIES.acorn.damage[shardRank] });
+            landsAt: this.elapsedMs + ABILITIES.acorn.warningMs, radius: ABILITIES.acorn.radius[shardRank],
+            damage: ABILITIES.acorn.damage[shardRank], shardOrigin });
         }
-        this.events.push({ kind: 'impact', position: { x: roller.x, y: roller.y }, radius: roller.radius });
+        this.events.push({ kind: 'shatter', position: shardOrigin, radius: roller.radius, oak: roller.oak });
       }
     }
     this.rollers = this.rollers.filter(r => r.endsAt > this.elapsedMs);

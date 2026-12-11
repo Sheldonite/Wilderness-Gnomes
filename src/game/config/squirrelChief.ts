@@ -33,5 +33,7 @@ export const SQUIRREL_CHIEF_LOOK = {
   shadowHeight: 20,
   laneColor: 0xff8a47,
   laneEdge: 0x7a2414,
-  acornWarnColor: 0xffd27d
+  barrageLaunchHeight: 16,
+  acornWarnColor: 0xffac72,
+  acornWarnEdge: 0x672e20
 } as const;

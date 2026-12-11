@@ -31,6 +31,14 @@ export class PresentationSystem {
     this.burst(point, LOOK.ability.ward, 5);
     this.burst(point, LOOK.color.cream, 4);
   };
+  private readonly briarGuard = (point: Vector2Like, outcome: 'dodge' | 'parry') => {
+    if (outcome === 'dodge') {
+      this.burst(point, LOOK.ability.ward, 3, true);
+      return;
+    }
+    this.burst(point, LOOK.color.gold, 5);
+    this.burst(point, LOOK.color.cream, 2);
+  };
   private readonly defeat = (point: Vector2Like) => this.burst(point, LOOK.color.gold, 9);
   private readonly collect = (point: Vector2Like) => this.burst(point, LOOK.color.xp, 4);
   private readonly trail = (point: Vector2Like, color: number = LOOK.color.spell) => this.burst(point, color, 1, true);
@@ -61,6 +69,7 @@ export class PresentationSystem {
     scene.events.on('presentation:player-hit', this.playerHit);
     scene.events.on('presentation:player-fall', this.playerFall);
     scene.events.on('presentation:dash', this.dash);
+    scene.events.on('presentation:briar-guard', this.briarGuard);
     scene.events.on('presentation:defeat', this.defeat);
     scene.events.on('presentation:collect', this.collect);
     scene.events.on('presentation:trail', this.trail);
@@ -127,7 +136,11 @@ export class PresentationSystem {
   }
 
   destroy(): void {
-    for (const [event, handler] of [['actor', this.register], ['hit', this.hit], ['player-hit', this.playerHit], ['player-fall', this.playerFall], ['dash', this.dash], ['defeat', this.defeat], ['collect', this.collect], ['trail', this.trail], ['level', this.level]] as const) this.scene.events.off(`presentation:${event}`, handler);
+    for (const [event, handler] of [
+      ['actor', this.register], ['hit', this.hit], ['player-hit', this.playerHit], ['player-fall', this.playerFall],
+      ['dash', this.dash], ['briar-guard', this.briarGuard], ['defeat', this.defeat], ['collect', this.collect],
+      ['trail', this.trail], ['level', this.level]
+    ] as const) this.scene.events.off(`presentation:${event}`, handler);
     this.scene.scale.off?.('resize', this.redrawHurtVignette);
     this.particles.forEach(p => p.image.destroy()); this.pollen.forEach(p => p.destroy());
     this.hurtVignette.destroy();

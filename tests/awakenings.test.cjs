@@ -21,7 +21,10 @@ const damage = (target, amount) => { target.takeDamage(amount); };
 const origin = { x: 0, y: 0 };
 const ABILITY_OWNER = {
   'ribbon-sweep': 'ron', 'inspiring-shout': 'ron', 'dizzying-flurry': 'ron' };
-const asOwnerOf = (stats, id) => { stats.characterId = ABILITY_OWNER[id] ?? 'wizard'; return stats; };
+const asOwnerOf = (stats, id) => {
+  stats.characterId = ABILITY_OWNER[id] ?? 'wizard';
+  stats.weaponId = id === 'briar-guard' ? 'sword' : 'spell';
+};
 
 
 test('abilities stop at rank 5 until player level 10, then climb to an ascension at rank 10', () => {
@@ -149,18 +152,28 @@ test('Oak Fall rolls and shatters; Worldtree Fall rolls longer, wider and shatte
   for (const [rank, tier] of [[5, 0], [10, 1]]) {
     const { sim } = simulation('acorn-shower', rank);
     const oak = ABILITIES.acorn.oak[tier];
+    const visualTier = tier === 0 ? 'oak' : 'worldtree';
     const target = enemy(200, 0, 100000), downstream = enemy(200 + oak.rollSpeed, 0, 100000);
     sim.update(oak.cooldownMs, origin, [target, downstream], [], damage);
-    assert.equal(sim.acorns.length, 1); assert.equal(sim.acorns[0].damage, ABILITIES.acorn.damage[rank]); assert.ok(sim.acorns[0].oak);
+    assert.equal(sim.acorns.length, 1); assert.equal(sim.acorns[0].damage, ABILITIES.acorn.damage[rank]);
+    assert.equal(sim.acorns[0].oak, visualTier);
     sim.update(ABILITIES.acorn.warningMs, origin, [target, downstream], [], damage);
     assert.equal(target.health, 100000 - ABILITIES.acorn.damage[rank]);
     assert.equal(sim.rollers.length, 1); assert.equal(sim.rollers[0].radius, oak.rollRadius);
+    assert.equal(sim.rollers[0].oak, visualTier);
+    assert.equal(sim.rollers[0].bornAt, sim.elapsedMs);
+    assert.equal(sim.events.find(event => event.kind === 'impact')?.oak, visualTier);
     for (let i = 0; i < 10; i++) sim.update(100, origin, [target, downstream], [], damage);
     assert.ok(downstream.health < 100000, 'it crushed the foe down the line');
     sim.update(oak.rollMs, origin, [target, downstream], [], damage);
     assert.equal(sim.rollers.length, 0);
     assert.equal(sim.acorns.length, oak.shardCount, 'shattered into ordinary acorns');
     assert.ok(sim.acorns.every(a => !a.oak && a.damage === ABILITIES.acorn.damage[4]));
+    const shatter = sim.events.find(event => event.kind === 'shatter');
+    assert.equal(shatter?.oak, visualTier);
+    assert.ok(sim.acorns.every(a => a.shardOrigin === shatter.position));
+    sim.update(ABILITIES.acorn.warningMs, origin, [target, downstream], [], damage);
+    assert.equal(sim.events.filter(event => event.kind === 'impact' && event.shard).length, oak.shardCount);
   }
 });
 

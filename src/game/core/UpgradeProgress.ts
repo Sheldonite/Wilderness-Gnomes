@@ -1,4 +1,4 @@
-import { ABILITIES, ABILITY_IDS, ABILITY_NAMES, MAX_ABILITY_RANK, awakeningTier, isAscended, isAwakened, tierName } from '../config/abilities';
+import { ABILITIES, ABILITY_IDS, ABILITY_NAMES, BRIAR_GUARD, MAX_ABILITY_RANK, awakeningTier, briarGuardSummary, isAscended, isAwakened, tierName } from '../config/abilities';
 import { BALANCE } from '../config/balance';
 import { BOSS_ABILITY_IDS, BOSS_ABILITY_NAMES, MAX_BOSS_RANK, bossPower, isBossAbility } from '../config/bossAbilities';
 import { ALL_TREASURES, getTreasure } from '../config/treasures';
@@ -35,6 +35,7 @@ export function upgradeBenefit(id: UpgradeId, stats: PlayerStats): string {
     return `${power.heal} healing + ${displayDamage(power.damage)} damage · every 10s`;
   }
   if (isAbility(id) && !rank) return 'Not learned yet';
+  if (id === 'briar-guard') return briarGuardSummary(rank);
   if (isAbility(id) && isAwakened(rank)) return `${isAscended(rank) ? 'Ascended' : 'Awakened'}: ${tierName(id, rank)} (rank ${rank})`;
   switch (id) {
     case 'ricochet-charm': return `${rank} extra bounces`;
@@ -92,6 +93,7 @@ export function upgradeChanges(choice: UpgradeDefinition, stats: PlayerStats): s
       case 'spore-trail': return { 'Damage/s': displayDamage(c.spore.damagePerSecond[r]), 'Duration (s)': (isAwakened(r) ? c.spore.bloom[t].lifeMs : c.spore.lifeMs) / 1000 };
       case 'acorn-shower': return { Damage: displayDamage(c.acorn.damage[r]), Radius: c.acorn.radius[r], 'Cooldown (s)': (isAwakened(r) ? c.acorn.oak[t].cooldownMs : c.acorn.cooldownMs) / 1000 };
       case 'barkskin-ward': return { Shields: isAwakened(r) ? c.ward.bark[t].leaves : 1, 'Recharge (s)': c.ward.rechargeMs[r] / 1000 };
+      case 'briar-guard': return { 'Dodge (%)': BRIAR_GUARD.dodgeChance[r] * 100, 'Parry (%)': BRIAR_GUARD.parryChance[r] * 100, 'Counter damage (%)': BRIAR_GUARD.counterScale[r] * 100 };
       case 'woodland-magnet': return { Range: c.magnet.range[r], 'Cooldown (s)': c.magnet.cooldownMs[r] / 1000, 'Bonus damage (%)': isAwakened(r) ? Math.round(c.magnet.harvest[t].maxBonus * 100) : 0 };
       case 'ribbon-sweep': return { Damage: displayDamage(c.ribbon.damage[r]), Knockback: c.ribbon.knockback[r], Arc: isAwakened(r) ? c.ribbon.cyclone[t].arcDegrees : c.ribbon.arcDegrees };
       case 'inspiring-shout': return { 'Attack speed (%)': Math.round(c.shout.attackSpeed[r] * 100), 'Move speed (%)': Math.round(c.shout.moveSpeed[r] * 100), 'Healing/s': isAwakened(r) ? c.shout.anthem[t].healPerSecond : 0 };
@@ -111,6 +113,7 @@ export function upgradeSummary(choice: UpgradeDefinition, stats: PlayerStats): s
   if (treasure) return treasure.description;
   const id = choice.id, rank = choice.rank ?? upgradeRank(id, stats) + 1;
   const c = ABILITIES, pct = (value: number) => Math.round(value * 100);
+  if (id === 'briar-guard') return `${briarGuardSummary(rank)}.`;
   if (isBossAbility(id)) {
     const p = bossPower(id, rank);
     if (id === 'crownfire') return `Fire ring: ${displayDamage(p.damage)} damage every 4s.`;

@@ -1,5 +1,5 @@
 import { BALANCE } from '../config/balance';
-import { ABILITIES, ABILITY_NAMES, awakeningTier, emptyAbilityRanks } from '../config/abilities';
+import { ABILITIES, ABILITY_NAMES, BRIAR_GUARD, awakeningTier, emptyAbilityRanks } from '../config/abilities';
 import { BOSS_ABILITY_NAMES } from '../config/bossAbilities';
 import { getTreasure } from '../config/treasures';
 import { getWeapon } from '../config/weapons';
@@ -13,6 +13,7 @@ import type {
   GameRunState,
   HudSnapshot,
   PlayerCharacterId,
+  PlayerDefense,
   PlayerStats,
   WeaponId,
   UpgradeSource
@@ -22,7 +23,7 @@ import { bossDamageMultiplier } from './EnemyScaling';
 import { createRunId, marketBonuses, type MarketProfile } from './MarketProgress';
 import { WOODLAND_SHRINE_REWARD, type ShrineReward } from './RunEvents';
 
-type PlayerDamageSource = 'contact' | 'direct' | 'boss-contact' | 'boss-direct';
+type PlayerDamageSource = 'contact' | 'direct' | 'boss-contact' | 'boss-direct' | 'boss-melee';
 
 /** XP needed to finish the given level: exponential early, then a fixed step per level. */
 export function xpThreshold(level: number): number {
@@ -74,7 +75,7 @@ export class GameManager {
   private readonly damageBySource = new Map<DamageSourceId, number>();
 
   constructor(weaponId: WeaponId = 'spell', marketProfile?: MarketProfile, characterId: PlayerCharacterId = 'wizard',
-    readonly bossSchedule = new BossSchedule()) {
+    readonly bossSchedule = new BossSchedule(), private readonly random: () => number = Math.random) {
     const arm = getWeapon(weaponId);
     this.marketBonuses = marketBonuses(marketProfile);
     const bonuses = this.marketBonuses;
@@ -388,17 +389,30 @@ export class GameManager {
     return next;
   }
 
-  damagePlayer(amount: number, source: PlayerDamageSource = 'direct'): void {
+  damagePlayer(amount: number, source: PlayerDamageSource = 'direct'): PlayerDefense | undefined {
     if (this.state !== 'Playing') {
       return;
     }
 
     const isContact = source === 'contact' || source === 'boss-contact';
     if (amount <= 0 || (isContact && this.elapsedMs < this.contactInvulnerableUntil)) return;
+    const stats = this.playerStats;
+    if (isContact && stats.abilityRanks['barkskin-ward'] > 0 && this.elapsedMs < this.wardProtectedUntil) return;
+    const guardRank = stats.weaponId === 'sword' ? stats.abilityRanks['briar-guard'] : 0;
+    if (guardRank && (isContact || source === 'boss-melee')) {
+      const roll = this.random();
+      const dodgeChance = BRIAR_GUARD.dodgeChance[guardRank];
+      const avoidChance = dodgeChance + BRIAR_GUARD.parryChance[guardRank];
+      if (roll < avoidChance) {
+        this.contactInvulnerableUntil = this.elapsedMs + BALANCE.player.contactInvulnerabilityMs;
+        return roll < dodgeChance
+          ? { kind: 'dodge' }
+          : { kind: 'parry', counterDamage: stats.projectileDamage * BRIAR_GUARD.counterScale[guardRank] };
+      }
+    }
     const bark = this.bark;
     if (isContact && bark) {
       if (!this.barkGrown) { this.barkGrown = true; this.wardLeaves = bark.leaves; }
-      if (this.elapsedMs < this.wardProtectedUntil) return;
       if (this.wardLeaves > 0) {
         if (this.wardLeaves === bark.leaves) this.nextLeafAt = this.elapsedMs + ABILITIES.ward.rechargeMs[this.playerStats.abilityRanks['barkskin-ward']];
         this.wardLeaves--;
@@ -408,14 +422,13 @@ export class GameManager {
       }
     } else if (isContact && this.playerStats.abilityRanks['barkskin-ward'] > 0) {
       if (!this.wardWasUnlocked) { this.wardWasUnlocked = true; this.wardReadyAt = this.elapsedMs; }
-      if (this.elapsedMs < this.wardProtectedUntil) return;
       if (this.elapsedMs >= this.wardReadyAt) {
         this.wardProtectedUntil = this.elapsedMs + ABILITIES.ward.protectionMs;
         this.wardReadyAt = this.elapsedMs + ABILITIES.ward.rechargeMs[this.playerStats.abilityRanks['barkskin-ward']];
         return;
       }
     }
-    const fromBoss = source === 'boss-contact' || source === 'boss-direct';
+    const fromBoss = source === 'boss-contact' || source === 'boss-direct' || source === 'boss-melee';
     let damage = amount * this.damageTakenMultiplier;
     if (fromBoss) damage *= bossDamageMultiplier(this.playerLevelAtBossSpawn ?? this.level);
     if (this.encoreState === 'active') {

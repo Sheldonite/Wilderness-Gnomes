@@ -6,7 +6,7 @@ import { clamp, distanceSq, normalize } from '../utils/math';
 export type KingPhase = 'arrival' | 'stalking' | 'curling' | 'rolling' | 'turning' | 'dizzy';
 export interface KingRollLane { from: Vector2Like; direction: Vector2Like; length: number }
 /** A blow the King lands: damage, the direction the player is thrown, and how far (default: a roll's). */
-export type KingHit = (damage: number, push: Vector2Like, knockback?: number) => void;
+export type KingHit = (damage: number, push: Vector2Like, knockback?: number, melee?: 'melee') => void;
 export interface ShardBurst { origin: Vector2Like; directions: Vector2Like[] }
 /**
  * A ground ripple spreading from where he dug in. `from` is where the leg he rolled in on
@@ -120,7 +120,7 @@ export class KingEncounter {
     const t = len2 ? Math.max(0, Math.min(1, ((player.x - a.x) * dx + (player.y - a.y) * dy) / len2)) : 0;
     if (distanceSq({ x: a.x + dx * t, y: a.y + dy * t }, player) > reach * reach) return;
     this.hitThisLeg = true;
-    hit(KING.rollDamage, direction);
+    hit(KING.rollDamage, direction, undefined, 'melee');
   }
 
   /** Grow every ripple; each can hurt the player once as its ring passes, unless they stand in its safe lane. */

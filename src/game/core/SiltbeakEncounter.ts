@@ -10,7 +10,7 @@ export interface SiltbeakMudPatch { center: Vector2Like; radius: number }
 export interface SiltbeakBackwash { center: Vector2Like; direction: Vector2Like; halfLength: number; stripWidth: number; gapWidth: number }
 
 type ClearRoute = (from: Vector2Like, to: Vector2Like, radius: number) => boolean;
-type Hit = (damage: number) => void;
+export type SiltbeakHit = (damage: number, melee?: 'melee') => void;
 
 const ATTACKS = ['jab', 'jab', 'backwash'] as const;
 const BACKWASH_ANGLES = [0, Math.PI / 4, -Math.PI / 4, Math.PI / 2] as const;
@@ -47,7 +47,7 @@ export class SiltbeakEncounter {
   get phaseProgress(): number { return 1 - this.timer / PHASE_MS[this.phase]; }
 
   update(deltaMs: number, boss: Vector2Like, player: Vector2Like, playerRadius: number, healthFraction: number,
-    hit: Hit, clearRoute: ClearRoute): void {
+    hit: SiltbeakHit, clearRoute: ClearRoute): void {
     this.impact = undefined;
     this.enragedThisFrame = false;
     if (this.defeated || deltaMs <= 0) return;
@@ -129,11 +129,11 @@ export class SiltbeakEncounter {
     this.jabCenter = { ...player };
   }
 
-  private landJab(player: Vector2Like, playerRadius: number, hit: Hit): void {
+  private landJab(player: Vector2Like, playerRadius: number, hit: SiltbeakHit): void {
     const center = this.jabCenter!;
     const snagged = this.mudPatches.some(patch => distanceSq(patch.center, center) <= patch.radius ** 2);
     this.impact = { center, snagged };
-    if (distanceSq(center, player) <= (SILTBEAK.jabRadius + playerRadius) ** 2) hit(SILTBEAK.jabDamage);
+    if (distanceSq(center, player) <= (SILTBEAK.jabRadius + playerRadius) ** 2) hit(SILTBEAK.jabDamage, 'melee');
 
     if (snagged) {
       this.enterPhase('snagged');
@@ -146,7 +146,7 @@ export class SiltbeakEncounter {
     this.pairedJabPending = false;
   }
 
-  private checkBackwashHit(player: Vector2Like, radius: number, hit: Hit): void {
+  private checkBackwashHit(player: Vector2Like, radius: number, hit: SiltbeakHit): void {
     if (this.hitByBackwash || !this.backwash || !backwashHits(this.backwash, player, radius)) return;
     this.hitByBackwash = true;
     hit(SILTBEAK.backwashDamage);

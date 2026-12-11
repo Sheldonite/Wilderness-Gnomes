@@ -51,7 +51,7 @@ test('awakened and ascended ricochet split at full damage on both weapons', () =
   }
 });
 
-test('both weapons offer and apply every ability rank, companion, stat, and boss upgrade', () => {
+test('spell and crossbow offer and apply every compatible ability rank, stat, and boss upgrade', () => {
   const upgrades = new UpgradeSystem();
   for (const weapon of ['spell', 'crossbow']) {
     const stats = new GameManager(weapon).playerStats; stats.level = 10;
@@ -61,7 +61,7 @@ test('both weapons offer and apply every ability rank, companion, stat, and boss
     }
     const owner = {
       'ribbon-sweep': 'ron', 'inspiring-shout': 'ron', 'dizzying-flurry': 'ron' };
-    for (const id of ABILITY_IDS) for (let rank = 1; rank <= 10; rank++) {
+    for (const id of ABILITY_IDS.filter(id => id !== 'briar-guard')) for (let rank = 1; rank <= 10; rank++) {
       stats.characterId = owner[id] ?? 'wizard';
       stats.hasMysteryCompanion = true; stats.hasMidnightCompanion = true;
       const choice = upgrades.getAvailable(stats).find(c => c.id === id); assert.equal(choice.rank, rank);
@@ -73,6 +73,44 @@ test('both weapons offer and apply every ability rank, companion, stat, and boss
       choice.apply(stats); assert.equal(stats.bossAbilityRanks[choice.id], 1);
     }
   }
+});
+
+test('Briar Guard uses one new-ability slot on the sword’s first level-up and stays sword-only', () => {
+  const upgrades = new UpgradeSystem(() => 0);
+  const guardId = 'briar-guard';
+  const game = new GameManager('sword');
+  const stats = game.playerStats;
+  game.addXp(game.xpToNextLevel);
+  assert.equal(stats.level, 2);
+  stats.abilityRanks['firefly-orbit'] = 1;
+  const choices = upgrades.getChoices(stats);
+  const learned = choices.find(choice => choice.id === guardId);
+  assert.equal(choices.length, 3);
+  assert.equal(choices.filter(choice => choice.id === guardId).length, 1);
+  assert.ok(choices.some(choice => choice.rank > 1), 'the existing rank-up slot is preserved');
+  assert.equal(learned.rank, 1);
+  assert.equal(learned.title, 'Briar Guard');
+  assert.match(upgradeSummary(learned, stats), /15% dodge · 10% parry · 50% sword damage/);
+  assert.ok(upgrades.getChoices(stats).some(choice => choice.id === guardId), 'reroll preserves the first offer');
+  assert.ok(upgrades.getChoices(stats, undefined, 'chest').every(choice => choice.id !== guardId), 'chests use the normal pool');
+
+  for (const weapon of WEAPON_IDS.filter(weapon => weapon !== 'sword')) {
+    const ranged = new GameManager(weapon).playerStats;
+    ranged.level = 2;
+    assert.ok(upgrades.getAvailable(ranged).every(choice => choice.id !== guardId));
+    upgrades.applyUpgrade(learned, ranged);
+    assert.equal(ranged.abilityRanks[guardId], 0);
+    assert.equal(ranged.upgradeCounts[guardId], undefined);
+  }
+
+  upgrades.applyUpgrade(learned, stats);
+  const second = upgrades.getAvailable(stats).find(choice => choice.id === guardId);
+  assert.equal(second.rank, 2);
+  assert.match(upgradeChanges(second, stats), /Dodge \(%\): 15 → 16 · Parry \(%\): 10 → 11/);
+  stats.level = 10;
+  stats.abilityRanks[guardId] = 9;
+  const ascension = upgrades.getAvailable(stats).find(choice => choice.id === guardId);
+  assert.match(upgradePreview(ascension, stats).after, /25% dodge · 20% parry · 100% sword damage/);
 });
 
 test('switching weapons never leaks another weapon upgrade title, summary, or description', () => {

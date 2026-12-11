@@ -7,8 +7,9 @@ import type { PlayerStats, Vector2Like } from '../core/types';
 import type { GameManager } from '../core/GameManager';
 import type { EnemyController } from '../entities/EnemyController';
 import type { XPOrb } from '../entities/XPOrb';
+import { AcornEffects } from './AcornEffects';
 
-interface Burst extends AbilityEvent { age: number; }
+type MagnetBurst = Extract<AbilityEvent, { kind: 'magnet' }> & { age: number };
 
 /** The four ribbons on Ron's staff, reused for every flourish he makes. */
 const RIBBON_COLORS = [0xe25c74, 0x487ebe, 0xeec25c, 0xe87e3c];
@@ -18,12 +19,14 @@ export class AbilitySystem {
   private readonly ground: Phaser.GameObjects.Graphics;
   private readonly foreground: Phaser.GameObjects.Graphics;
   private readonly fireflies: Phaser.GameObjects.Image[] = [];
-  private readonly bursts: Burst[] = [];
+  private readonly bursts: MagnetBurst[] = [];
+  private readonly acornEffects: AcornEffects;
 
-  constructor(private readonly scene: Phaser.Scene, private readonly stats: PlayerStats) {
+  constructor(scene: Phaser.Scene, private readonly stats: PlayerStats) {
     this.simulation = new AbilitySimulation(stats);
     this.ground = scene.add.graphics().setDepth(2);
     this.foreground = scene.add.graphics().setDepth(22);
+    this.acornEffects = new AcornEffects(scene);
     for (let i = 0; i < Math.max(...ABILITIES.firefly.count); i++) this.fireflies.push(scene.add.image(0, 0, LOOK.texture.spark)
       .setDepth(LOOK.depth.spell).setTint(LOOK.color.gold).setDisplaySize(24, 24).setVisible(false));
   }
@@ -39,14 +42,15 @@ export class AbilitySystem {
       ? damage
       : (target, amount, source) => damage(target, Number((amount * power).toFixed(2)), source);
     this.simulation.update(deltaMs, position, enemies, orbs, attributedDamage);
+    this.acornEffects.update(this.simulation.elapsedMs, this.simulation.events);
     for (let i = this.bursts.length - 1; i >= 0; i--) {
       this.bursts[i].age += deltaMs;
       if (this.bursts[i].age >= 600) this.bursts.splice(i, 1);
     }
     for (const event of this.simulation.events) {
+      if (event.kind !== 'magnet') continue;
       if (this.bursts.length >= LOOK.limit.abilityBursts) this.bursts.shift();
       this.bursts.push({ ...event, age: 0 });
-      if (event.kind === 'impact') this.scene.events.emit('presentation:trail', event.position, LOOK.ability.acorn);
     }
   }
 
@@ -89,22 +93,7 @@ export class AbilitySystem {
         g.fillStyle(LOOK.color.cream, .8 * fade).fillCircle(x - 3 * growth, y - 5 * growth, 1.5 * growth).fillCircle(x + 4 * growth, y - 3 * growth, 1.5 * growth);
       }
     }
-    for (const roller of this.simulation.rollers) {
-      // Oak Fall: the great acorn rolling along the ground
-      const spin = this.simulation.elapsedMs / 90;
-      g.fillStyle(LOOK.ability.acorn, .12).fillCircle(roller.x, roller.y, roller.radius);
-      f.fillStyle(LOOK.ability.acorn, 1).fillCircle(roller.x, roller.y, roller.radius * .8);
-      f.fillStyle(0x795a3e, 1).fillEllipse(roller.x + Math.cos(spin) * roller.radius * .35, roller.y + Math.sin(spin) * roller.radius * .35, roller.radius * .9, roller.radius * .45);
-    }
-    for (const acorn of this.simulation.acorns) {
-      const t = 1 - (acorn.landsAt - this.simulation.elapsedMs) / ABILITIES.acorn.warningMs;
-      g.fillStyle(LOOK.ability.acorn, .1).fillCircle(acorn.x, acorn.y, acorn.radius);
-      g.lineStyle(2, LOOK.ability.acorn, .8).strokeCircle(acorn.x, acorn.y, acorn.radius);
-      const y = acorn.y - (calm ? 14 : (1 - t) * 90 + 10);
-      f.fillStyle(LOOK.ability.acorn, 1).fillEllipse(acorn.x, y, 15, 20);
-      f.fillStyle(0x795a3e, 1).fillEllipse(acorn.x, y - 7, 19, 9);
-      f.lineStyle(3, 0x795a3e).lineBetween(acorn.x, y - 9, acorn.x + 3, y - 15);
-    }
+    this.acornEffects.draw(g, f, this.simulation, calm);
     this.fireflies.forEach((image, i) => {
       const point = this.simulation.fireflies[i]; image.setVisible(Boolean(point));
       if (!point) return;
@@ -125,7 +114,7 @@ export class AbilitySystem {
     for (const burst of this.bursts) {
       const t = burst.age / 600;
       const radius = calm ? burst.radius : burst.radius * (.15 + t * .85);
-      g.lineStyle(2, burst.kind === 'magnet' ? LOOK.color.gold : LOOK.ability.acorn, (1 - t) * .55)
+      g.lineStyle(2, LOOK.color.gold, (1 - t) * .55)
         .strokeCircle(burst.position.x, burst.position.y, radius);
     }
   }
@@ -177,6 +166,7 @@ export class AbilitySystem {
 
   destroy(): void {
     this.ground.destroy(); this.foreground.destroy(); this.fireflies.forEach(f => f.destroy());
+    this.acornEffects.destroy();
     this.bursts.length = 0;
   }
 }

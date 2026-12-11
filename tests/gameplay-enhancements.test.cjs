@@ -486,6 +486,59 @@ test('one collision frame can only apply one body hit and direct damage still by
   assert.equal(game.playerStats.health, 46);
 });
 
+test('Briar Guard rolls exclusive melee outcomes and leaves Barkskin charged on success', () => {
+  let roll = .1;
+  let rolls = 0;
+  const game = new GameManager('sword', undefined, undefined, undefined, () => { rolls++; return roll; });
+  const stats = game.playerStats;
+  stats.abilityRanks['briar-guard'] = 1;
+  stats.abilityRanks['barkskin-ward'] = 1;
+  assert.deepEqual(game.damagePlayer(10, 'contact'), { kind: 'dodge' });
+  assert.equal(stats.health, 100);
+  assert.equal(game.wardStatus, 'ready');
+  assert.equal(game.damagePlayer(10, 'contact'), undefined);
+  assert.equal(rolls, 1, 'overlapping contact never triggers another roll during protection');
+
+  game.update(BALANCE.player.contactInvulnerabilityMs);
+  roll = .15;
+  assert.deepEqual(game.damagePlayer(10, 'boss-melee'), { kind: 'parry', counterDamage: stats.projectileDamage * .5 });
+  assert.equal(game.wardStatus, 'ready');
+  assert.equal(stats.health, 100);
+
+  for (const source of ['direct', 'boss-direct']) {
+    const health = stats.health;
+    game.damagePlayer(10, source);
+    assert.ok(stats.health < health, `${source} still damages the player`);
+  }
+  assert.equal(rolls, 2, 'direct damage never rolls melee defense');
+
+  game.update(BALANCE.player.contactInvulnerabilityMs);
+  roll = .25;
+  const health = stats.health;
+  assert.equal(game.damagePlayer(10, 'contact'), undefined);
+  assert.equal(game.wardStatus, 'protecting');
+  assert.equal(stats.health, health, 'Barkskin still blocks a contact hit that Briar Guard misses');
+  assert.equal(rolls, 3);
+});
+
+test('Briar Guard counters only the parried contact attacker through the normal damage resolver', () => {
+  const { load } = loadWithPhaserMocks();
+  const { CollisionSystem } = load('src/game/systems/CollisionSystem.ts');
+  const game = new GameManager('sword', undefined, undefined, undefined, () => .3);
+  const stats = game.playerStats;
+  stats.abilityRanks['briar-guard'] = 10;
+  const player = { position: { x: 0, y: 0 }, radius: 18 };
+  const enemies = [27, -27].map((x, id) => ({
+    ...makeEnemy(id, x, 0), contactDamage: 11, lastContactDamageAt: -Infinity
+  }));
+  const resolver = new CombatResolver(() => {}, (amount, source) => game.recordDamage(source, amount));
+  new CollisionSystem().update(0, player, game, enemies, [], [], resolver.damage);
+  const counterDamage = stats.projectileDamage * BALANCE.combat.damageMultiplier;
+  assert.equal(stats.health, 100);
+  assert.deepEqual(enemies.map(enemy => enemy.hp), [500 - counterDamage, 500]);
+  assert.deepEqual(game.getDamageBreakdown(), [{ id: 'briar-guard', label: 'Briar Guard', damage: counterDamage }]);
+});
+
 test('boss contact and projectile damage use the spawn level and stack with Encore damage', () => {
   const { load, scene } = loadWithPhaserMocks();
   const { CollisionSystem } = load('src/game/systems/CollisionSystem.ts');

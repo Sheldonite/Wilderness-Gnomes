@@ -21,6 +21,7 @@ export type SoundId =
   | 'hit'
   | 'defeat'
   | 'dash'
+  | 'parry'
   | 'chest'
   | 'rock'
   | 'shrine'
@@ -44,6 +45,7 @@ export const SOUND_IDS: readonly SoundId[] = Object.freeze([
   'hit',
   'defeat',
   'dash',
+  'parry',
   'chest',
   'rock',
   'shrine',
@@ -207,6 +209,7 @@ const XP_SEMITONES = [0, 2, 4, 7, 9, 12, 14, 16, 19] as const;
 const DEFAULT_COOLDOWN_MS: Partial<Record<SoundId, number>> = {
   hit: 35,
   defeat: 35,
+  parry: 90,
   'companion-hit': 45,
   'boss-impact': 60,
   'shot-spell': 35,
@@ -968,6 +971,11 @@ export class AudioSystem {
       case 'shot-sword':
         this.playNoiseBurst(ctx, dest, { attackSec: 0.008, durationSec: 0.13, gain: v(0.18), filterType: 'bandpass', filterFreq: p(2200), filterFreqEnd: p(720), filterQ: 1.2, fallbackFreq: p(520), fallbackFreqEnd: p(240), pan });
         this.playTone(ctx, dest, { wave: 'triangle', freq: p(720), freqEnd: p(410), attackSec: 0.003, durationSec: 0.08, gain: v(0.075), pan });
+        return true;
+
+      case 'parry':
+        this.playTone(ctx, dest, { wave: 'triangle', freq: p(1060), freqEnd: p(940), attackSec: 0.002, durationSec: 0.11, gain: v(0.14), pan });
+        this.playTone(ctx, dest, { wave: 'sine', freq: p(1830), delaySec: 0.006, attackSec: 0.002, durationSec: 0.14, gain: v(0.065), pan });
         return true;
 
       case 'xp': {

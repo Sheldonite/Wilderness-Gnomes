@@ -3,7 +3,7 @@ import { CosmeticGlow } from '../../market/CosmeticGlow';
 import { OvenBossSystem } from '../../systems/OvenBossSystem';
 import { OVEN } from '../../config/ovenBoss';
 import { SquirrelChiefSystem } from '../../systems/SquirrelChiefSystem';
-import { SQUIRREL_CHIEF } from '../../config/squirrelChief';
+import { SQUIRREL_CHIEF, SQUIRREL_CHIEF_LOOK } from '../../config/squirrelChief';
 import { StagBossSystem } from '../../systems/StagBossSystem';
 import { STAG, STAG_LOOK } from '../../config/stagBoss';
 import { KingBossSystem } from '../../systems/KingBossSystem';
@@ -16,6 +16,7 @@ import { SILTBEAK } from '../../config/siltbeakBoss';
 import { RunEventSystem } from '../../systems/RunEventSystem';
 import { ringCount, type RunEvent } from '../../core/RunEvents';
 import { distanceSq } from '../../utils/math';
+import { swordReach } from '../../core/SwordSwing';
 import { BALANCE } from '../../config/balance';
 import { getPlayerCharacter, type PlayerCharacterDefinition } from '../../config/playerCharacters';
 import { getWeapon } from '../../config/weapons';
@@ -58,7 +59,7 @@ import { ABILITY_IDS, AWAKENING_RANK } from '../../config/abilities';
 import { MYSTERY_SPRITE_KEY } from '../../config/companionSprite';
 import { MIDNIGHT_SPRITE_KEY } from '../../config/midnightSprite';
 import { FRANKIE_PORTRAIT_KEY } from '../../config/frankieSprite';
-import type { AbilityId, AbilityRank, UpgradeDefinition } from '../../core/types';
+import type { AbilityId, AbilityRank, PlayerDefense, UpgradeDefinition } from '../../core/types';
 
 const BOSS_MUSIC_PREFETCH_MS = 15_000;
 
@@ -117,6 +118,7 @@ export class GameScene extends Phaser.Scene {
   private pausedDisplayed = false;
   private gameOverDisplayed = false;
   private finishedRunSettlement?: RunSettlementResult | null;
+  private readonly pendingBossParries: { target: CombatTarget; damage: number }[] = [];
   private readonly handleEscape = () => this.handleEscapePressed();
   private readonly handleDash = (position: Vector2Like, direction: Vector2Like) => {
     this.treasures.dash(this.gameManager.elapsedMs, position, direction);
@@ -167,6 +169,7 @@ export class GameScene extends Phaser.Scene {
     this.pausedDisplayed = false;
     this.gameOverDisplayed = false;
     this.finishedRunSettlement = undefined;
+    this.pendingBossParries.length = 0;
     this.visualsPaused = false;
     this.victoryInMs = 0;
     this.reviewChoices = undefined;
@@ -204,7 +207,17 @@ export class GameScene extends Phaser.Scene {
     this.gameManager.damagePlayer = (amount, source) => {
       if (!this.finishingReviewRun && (this.player?.isDashing || this.gameManager.elapsedMs < this.rewindProtectionUntil)) return;
       const healthBefore = this.gameManager.playerStats.health;
-      rawDamagePlayer(amount, source);
+      const defense = rawDamagePlayer(amount, source);
+      if (defense) {
+        if (this.player) {
+          const position = this.player.position;
+          const parried = defense.kind === 'parry';
+          this.spawnFloatingNotice(parried ? 'Parry!' : 'Dodge!', position, parried ? '#ffe59c' : '#c2f0cb');
+          this.events.emit('presentation:briar-guard', position, defense.kind);
+          if (parried) this.events.emit('audio:play', 'parry');
+        }
+        return defense;
+      }
       if (this.finishingReviewRun || !this.player || this.gameManager.playerStats.health >= healthBefore) return;
       if (this.gameManager.state === 'GameOver') {
         const landing = this.treasures.rewind(this.gameManager.elapsedMs, this.player.position, this.player.radius, this.enemies);
@@ -289,24 +302,26 @@ export class GameScene extends Phaser.Scene {
       this,
       this.gameManager,
       this.scenerySystem.navigation,
-      (damage, push) => this.knockPlayer(damage, push, 96),
+      (damage, push) => this.knockPlayer(damage, push, 96, this.squirrelChief.boss),
       (origin, directions, speed) => {
         for (const d of directions) {
           this.acorns.push(
             new Acorn(
               this,
               origin.x,
-              origin.y - 16,
+              origin.y - SQUIRREL_CHIEF_LOOK.barrageLaunchHeight,
               { x: d.x * speed, y: d.y * speed },
-              { damage: SQUIRREL_CHIEF.contactDamage, tint: SQUIRREL_CHIEF.tint, fromBoss: true }
+              { damage: SQUIRREL_CHIEF.contactDamage, tint: SQUIRREL_CHIEF.tint, fromBoss: true, acornTrail: true }
             )
           );
         }
       }
     );
-    this.oven = new OvenBossSystem(this, this.gameManager, this.scenerySystem.navigation, summon);
+    this.oven = new OvenBossSystem(this, this.gameManager, this.scenerySystem.navigation, summon,
+      damage => this.hitBossAttack(damage, this.oven.boss));
     this.stag = new StagBossSystem(this, this.gameManager, this.scenerySystem.navigation,
-      (damage, push, knockback) => this.knockPlayer(damage, push, knockback ?? STAG.chargeKnockback),
+      (damage, push, knockback, melee) => this.knockPlayer(damage, push, knockback ?? STAG.chargeKnockback,
+        melee ? this.stag.boss : undefined),
       (lanes, count) => this.runEvents.launchStampede(this.player.position, lanes, count, this.gameManager.level),
       (origin, directions) => {
         for (const d of directions) this.acorns.push(new Acorn(this, origin.x, origin.y - 40,
@@ -314,7 +329,7 @@ export class GameScene extends Phaser.Scene {
           { damage: STAG.volleyDamage, tint: STAG_LOOK.velvet, fromBoss: true }));
       });
     this.buzzard = new BuzzardBossSystem(this, this.gameManager, this.scenerySystem.navigation,
-      (damage, push, knockback) => this.knockPlayer(damage, push, knockback),
+      (damage, push, knockback, melee) => this.knockPlayer(damage, push, knockback, melee ? this.buzzard.boss : undefined),
       (origin, directions) => {
         for (const d of directions) this.acorns.push(new Acorn(this, origin.x, origin.y - 50,
           { x: d.x * BUZZARD.featherSpeed, y: d.y * BUZZARD.featherSpeed }, {
@@ -325,14 +340,15 @@ export class GameScene extends Phaser.Scene {
           }));
       });
     this.king = new KingBossSystem(this, this.gameManager, this.scenerySystem.navigation,
-      (damage, push, knockback) => this.knockPlayer(damage, push, knockback ?? KING.rollKnockback),
+      (damage, push, knockback, melee) => this.knockPlayer(damage, push, knockback ?? KING.rollKnockback,
+        melee ? this.king.boss : undefined),
       (origin, directions) => {
         for (const d of directions) this.acorns.push(new Acorn(this, origin.x, origin.y - 10,
           { x: d.x * KING.shardSpeed, y: d.y * KING.shardSpeed },
           { damage: KING.shardDamage, tint: 0xe8c070, fromBoss: true }));
       }, summon);
     this.siltbeak = new SiltbeakBossSystem(this, this.gameManager, this.scenerySystem.navigation,
-      damage => this.gameManager.damagePlayer(damage, 'boss-direct'));
+      (damage, melee) => this.hitBossAttack(damage, melee ? this.siltbeak.boss : undefined));
 
     const hudRoot = document.getElementById('ui-root')!;
     const encounterHud = document.createElement('div');
@@ -865,6 +881,9 @@ export class GameScene extends Phaser.Scene {
     this.buzzard.update(deltaMs, this.player.position, this.player.radius);
     this.king.update(deltaMs, this.player.position, this.player.radius);
     this.siltbeak.update(deltaMs, this.player.position, this.player.radius);
+    // A lethal counter can end an encounter, so resolve it after the boss finishes its attack step.
+    for (const { target, damage } of this.pendingBossParries) this.combat.damage(target, damage, 'briar-guard');
+    this.pendingBossParries.length = 0;
     this.syncBattleMusic();
     if (this.gameManager.playerStats.health < healthBefore) this.notifyPlayerHit();
     if (this.gameManager.state !== 'Playing') return;
@@ -1126,11 +1145,22 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private hitBossAttack(damage: number, meleeAttacker?: CombatTarget): PlayerDefense | undefined {
+    const defense = this.gameManager.damagePlayer(damage, meleeAttacker ? 'boss-melee' : 'boss-direct');
+    if (defense?.kind === 'parry' && meleeAttacker) {
+      const reach = swordReach(this.gameManager.playerStats) + meleeAttacker.radius;
+      if (distanceSq(this.player.position, meleeAttacker.position) <= reach ** 2) {
+        this.pendingBossParries.push({ target: meleeAttacker, damage: defense.counterDamage });
+      }
+    }
+    return defense;
+  }
+
   /** Apply a boss hit and knockback in world space. */
-  private knockPlayer(damage: number, push: Vector2Like, distance: number): void {
+  private knockPlayer(damage: number, push: Vector2Like, distance: number, meleeAttacker?: CombatTarget): void {
     if (this.player.isDashing || this.gameManager.elapsedMs < this.rewindProtectionUntil) return;
     const rewindReady = this.treasures.run.rewindReady;
-    this.gameManager.damagePlayer(damage, 'boss-direct');
+    if (this.hitBossAttack(damage, meleeAttacker)) return;
     if (rewindReady && !this.treasures.run.rewindReady) return;
     const { x, y } = this.player.position;
     this.player.sprite.setPosition(x + push.x * distance, y + push.y * distance);
@@ -1178,7 +1208,7 @@ export class GameScene extends Phaser.Scene {
     const source = useBossChoices ? 'boss' : (bossReward ? 'chest' : this.gameManager.upgradeSource);
     const choices = useBossChoices
       ? bossChoices
-      : (this.reviewChoices ?? this.upgradeSystem.getChoices(stats, chestTreasure));
+      : (this.reviewChoices ?? this.upgradeSystem.getChoices(stats, chestTreasure, source));
     this.reviewChoices = undefined;
     if (choices.length === 0) {
       this.levelUpDisplayed = false;
@@ -1213,7 +1243,7 @@ export class GameScene extends Phaser.Scene {
           : () => {
               if (!this.gameManager.consumeReroll()) return undefined;
               audioSystem.play('ui-click');
-              return this.upgradeSystem.getChoices(stats, chestTreasure);
+              return this.upgradeSystem.getChoices(stats, chestTreasure, source);
             },
         onSkip: () => {
           audioSystem.play('ui-click');

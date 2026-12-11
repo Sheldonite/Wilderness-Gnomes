@@ -84,16 +84,101 @@ export function createStorybookTextures(scene: Phaser.Scene): void {
     c.beginPath(); c.moveTo(43, 24); c.quadraticCurveTo(28, 10, 4, 24); c.quadraticCurveTo(28, 38, 43, 24); c.fill();
     c.fillStyle = '#f1ffff'; c.beginPath(); c.ellipse(29, 24, 10, 3, 0, 0, Math.PI * 2); c.fill();
   });
-  texture(LOOK.texture.acorn, 32, (c) => {
-    c.fillStyle = '#b8743a';                                         // nut
-    c.beginPath(); c.ellipse(16, 19, 8, 10, 0, 0, Math.PI * 2); c.fill();
-    c.fillStyle = '#8a4f22';                                         // shaded side
-    c.beginPath(); c.ellipse(19, 21, 5, 8, 0, 0, Math.PI * 2); c.fill();
-    c.fillStyle = '#6b4526';                                         // cap
-    c.beginPath(); c.ellipse(16, 11, 9.5, 5.5, 0, Math.PI, Math.PI * 2); c.lineTo(25.5, 12); c.lineTo(6.5, 12); c.closePath(); c.fill();
-    c.fillStyle = '#4e3018'; c.fillRect(15, 3, 2.5, 6);              // stem
-    c.fillStyle = 'rgba(255,240,200,.5)';                            // highlight
-    c.beginPath(); c.ellipse(13, 17, 2, 3.5, -0.3, 0, Math.PI * 2); c.fill();
+  texture(LOOK.texture.acorn, 96, (c) => {
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    c.lineWidth = 4;
+    c.strokeStyle = '#3e281c';
+    c.fillStyle = '#95663d';
+    c.beginPath();
+    c.moveTo(42, 25);
+    c.quadraticCurveTo(45, 12, 55, 7);
+    c.quadraticCurveTo(60, 5, 62, 10);
+    c.quadraticCurveTo(53, 16, 52, 25);
+    c.closePath();
+    c.fill();
+    c.stroke();
+
+    const shell = c.createRadialGradient(34, 49, 4, 48, 59, 37);
+    shell.addColorStop(0, '#ffd291');
+    shell.addColorStop(0.4, '#d88d4b');
+    shell.addColorStop(0.76, '#a45a30');
+    shell.addColorStop(1, '#6b3925');
+    c.fillStyle = shell;
+    c.beginPath();
+    c.moveTo(22, 41);
+    c.bezierCurveTo(16, 66, 28, 80, 43, 86);
+    c.quadraticCurveTo(48, 89, 49, 91);
+    c.quadraticCurveTo(51, 88, 56, 86);
+    c.bezierCurveTo(71, 79, 80, 62, 74, 41);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.strokeStyle = 'rgba(255, 219, 156, 0.56)';
+    c.lineWidth = 3;
+    c.beginPath();
+    c.moveTo(30, 52);
+    c.quadraticCurveTo(27, 64, 35, 74);
+    c.stroke();
+    c.strokeStyle = 'rgba(102, 47, 26, 0.36)';
+    c.lineWidth = 1.5;
+    c.beginPath();
+    c.moveTo(64, 54);
+    c.quadraticCurveTo(62, 72, 52, 81);
+    c.moveTo(57, 56);
+    c.quadraticCurveTo(56, 70, 49, 80);
+    c.stroke();
+
+    const cap = c.createLinearGradient(33, 18, 56, 50);
+    cap.addColorStop(0, '#ad8052');
+    cap.addColorStop(0.48, '#805338');
+    cap.addColorStop(1, '#5c3929');
+    c.fillStyle = cap;
+    c.strokeStyle = '#3e281c';
+    c.lineWidth = 4;
+    c.beginPath();
+    c.moveTo(15, 43);
+    c.bezierCurveTo(14, 27, 33, 19, 47, 19);
+    c.bezierCurveTo(63, 19, 81, 29, 81, 43);
+    c.quadraticCurveTo(82, 47, 77, 48);
+    c.quadraticCurveTo(50, 58, 18, 48);
+    c.quadraticCurveTo(14, 47, 15, 43);
+    c.closePath();
+    c.fill();
+    c.stroke();
+
+    c.save();
+    c.clip();
+    for (let row = 0; row < 4; row++) {
+      const y = 22 + row * 8;
+      const offset = row % 2 * 6;
+      for (let x = 14 + offset; x < 82; x += 12) {
+        c.beginPath();
+        c.moveTo(x - 5, y);
+        c.quadraticCurveTo(x, y + 7, x + 5, y);
+        c.strokeStyle = 'rgba(61, 35, 24, 0.84)';
+        c.lineWidth = 2;
+        c.stroke();
+        c.beginPath();
+        c.moveTo(x - 4, y + 3);
+        c.quadraticCurveTo(x, y + 8, x + 4, y + 3);
+        c.strokeStyle = 'rgba(236, 185, 117, 0.45)';
+        c.lineWidth = 1.4;
+        c.stroke();
+      }
+    }
+    c.restore();
+    c.strokeStyle = '#c9955f';
+    c.lineWidth = 2.5;
+    c.beginPath();
+    c.moveTo(19, 45);
+    c.quadraticCurveTo(49, 53, 77, 45);
+    c.stroke();
+    c.strokeStyle = 'rgba(239, 189, 126, 0.68)';
+    c.beginPath();
+    c.moveTo(22, 35);
+    c.quadraticCurveTo(31, 24, 45, 23);
+    c.stroke();
   });
   texture(LOOK.texture.quarrel, 48, (c) => {
     c.fillStyle = '#c49a5c';

@@ -9,7 +9,7 @@ export interface DiveLane { from: Vector2Like; direction: Vector2Like; length: n
 export interface GustCone { origin: Vector2Like; direction: Vector2Like; range: number; halfAngle: number }
 export interface FeatherVolley { origin: Vector2Like; directions: Vector2Like[] }
 /** A blow King Frankie lands: damage, the direction the player is thrown, and how far. */
-export type BuzzardHit = (damage: number, push: Vector2Like, knockback: number) => void;
+export type BuzzardHit = (damage: number, push: Vector2Like, knockback: number, melee?: 'melee') => void;
 
 const DIVE_CHALLENGE_TARGET = 2;
 
@@ -130,7 +130,7 @@ export class BuzzardEncounter {
     this.flyTarget = after;
     if (!this.hitThisDive && segmentHits(boss, after, player, BUZZARD.radius + playerRadius)) {
       this.hitThisDive = true;
-      hit(BUZZARD.diveDamage, lane.direction, BUZZARD.diveKnockback);
+      hit(BUZZARD.diveDamage, lane.direction, BUZZARD.diveKnockback, 'melee');
     }
     if (this.travelled < lane.length - 1e-6) return;
     if (!this.hitThisDive && this.cleanDives < DIVE_CHALLENGE_TARGET) this.cleanDives++;

@@ -42,6 +42,7 @@ export interface MagmaShockwave {
 
 export type OvenPhase = 'arrival' | 'walking' | 'windup' | 'throwing' | 'slamming' | 'blasting' | 'overheated';
 export type OvenAttack = 'toss' | 'ring' | 'slam' | 'cone';
+type OvenHit = (damage: number, melee?: 'melee') => void;
 const ROTATION: OvenAttack[] = ['toss', 'ring', 'slam', 'cone'];
 
 /**
@@ -124,7 +125,7 @@ export class OvenEncounter {
     player: Vector2Like,
     playerRadius: number,
     healthFraction: number,
-    hit: (damage: number) => void
+    hit: OvenHit
   ): void {
     this.impacts = [];
     this.coneFired = false;
@@ -267,7 +268,7 @@ export class OvenEncounter {
     this.lastPlayer = { ...player };
   }
 
-  private updateShockwaves(deltaMs: number, player: Vector2Like, playerRadius: number, hit: (damage: number) => void): void {
+  private updateShockwaves(deltaMs: number, player: Vector2Like, playerRadius: number, hit: OvenHit): void {
     for (const wave of this.shockwaves) {
       const before = wave.radius;
       wave.radius += OVEN.shockwaveSpeed * deltaMs / 1000;
@@ -284,13 +285,13 @@ export class OvenEncounter {
     this.shockwaves = this.shockwaves.filter(wave => wave.radius < wave.maxRadius);
   }
 
-  private landSlam(player: Vector2Like, playerRadius: number, hit: (damage: number) => void): void {
+  private landSlam(player: Vector2Like, playerRadius: number, hit: OvenHit): void {
     const slam = this.slam!;
     const target = slam.target;
     this.slamLanded = { ...target };
 
     if (distanceSq(player, target) <= (OVEN.slamRadius + playerRadius) ** 2) {
-      hit(OVEN.slamDamage);
+      hit(OVEN.slamDamage, 'melee');
     }
 
     const baseAngle = Math.atan2(target.y - slam.start.y, target.x - slam.start.x) + Math.PI / 4;

@@ -12,7 +12,7 @@ export interface ChargeLane { from: Vector2Like; direction: Vector2Like; length:
 export interface AntlerSweep { origin: Vector2Like; direction: Vector2Like; range: number; }
 export interface ShardVolley { origin: Vector2Like; directions: Vector2Like[] }
 /** A blow the stag lands: damage, the direction the player is thrown, and how far (default: the charge's). */
-export type StagHit = (damage: number, push: Vector2Like, knockback?: number) => void;
+export type StagHit = (damage: number, push: Vector2Like, knockback?: number, melee?: 'melee') => void;
 
 /**
  * One encounter per run, advanced only on the gameplay clock.
@@ -105,7 +105,7 @@ export class StagEncounter {
       const after = { x: boss.x + this.chargeStep.x, y: boss.y + this.chargeStep.y };
       if (!this.hitThisCharge && this.segmentHits(boss, after, player, playerRadius)) {
         this.hitThisCharge = true;
-        hit(STAG.chargeDamage, lane.direction);
+        hit(STAG.chargeDamage, lane.direction, undefined, 'melee');
       }
       if (this.travelled >= lane.length - 1e-6) this.endCharge(after, player, playerRadius, hit);
       return;
@@ -216,7 +216,7 @@ export class StagEncounter {
     const inFront = dx * sweep.direction.x + dy * sweep.direction.y >= -playerRadius;
     if (inFront && dx * dx + dy * dy <= (sweep.range + playerRadius) ** 2) {
       const push = normalize(dx, dy);
-      hit(STAG.sweepDamage, push.x === 0 && push.y === 0 ? sweep.direction : push, STAG.sweepKnockback);
+      hit(STAG.sweepDamage, push.x === 0 && push.y === 0 ? sweep.direction : push, STAG.sweepKnockback, 'melee');
     }
     this.swept = true;
     this.sweep = undefined;

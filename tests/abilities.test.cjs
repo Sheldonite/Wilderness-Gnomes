@@ -61,6 +61,7 @@ test('all ability ranks have real next-benefit descriptions; stale cards cannot 
   const owner = { 'ribbon-sweep': 'ron', 'inspiring-shout': 'ron', 'dizzying-flurry': 'ron' };
   for (const id of ABILITY_IDS) {
     stats.characterId = owner[id] ?? 'wizard';
+    stats.weaponId = id === 'briar-guard' ? 'sword' : 'spell';
     for (let rank = 1; rank <= 10; rank++) {
       const offer = upgrades.getAvailable(stats).find(c => c.id === id);
       assert.equal(offer.rank, rank); assert.ok(offer.description.length > 40);

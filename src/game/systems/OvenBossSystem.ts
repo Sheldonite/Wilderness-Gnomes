@@ -30,7 +30,8 @@ export class OvenBossSystem {
     private readonly scene: Phaser.Scene,
     private readonly game: GameManager,
     private readonly navigation: SceneryNavigation,
-    private readonly summon: SummonAdds = () => {}
+    private readonly summon: SummonAdds = () => {},
+    private readonly hitPlayerMelee?: (damage: number) => void
   ) {
     this.graphics = scene.add.graphics().setDepth(5);
     this.tacos = Array.from({ length: OVEN.maxTacos }, () =>
@@ -80,7 +81,10 @@ export class OvenBossSystem {
       player,
       playerRadius,
       fraction,
-      damage => this.game.damagePlayer(damage, 'boss-direct')
+      (damage, melee) => {
+        if (melee && this.hitPlayerMelee) this.hitPlayerMelee(damage);
+        else this.game.damagePlayer(damage, 'boss-direct');
+      }
     );
 
     if (this.encounter.pendingAdds) {

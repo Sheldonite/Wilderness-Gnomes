@@ -5,7 +5,7 @@ import { PROJECTILE_DAMAGE_UPGRADE, WEAPON_STAT_UPGRADES } from '../config/weapo
 import { BOSS_ABILITY_IDS, BOSS_ABILITY_NAMES, MAX_BOSS_RANK, describeBossAbility, isBossAbility } from '../config/bossAbilities';
 import { getTreasure, type TreasureId } from '../config/treasures';
 import type { GameManager } from '../core/GameManager';
-import type { AbilityId, AbilityRank, PlayerStats, UpgradeDefinition } from '../core/types';
+import type { AbilityId, AbilityRank, PlayerStats, UpgradeDefinition, UpgradeSource } from '../core/types';
 
 export class UpgradeSystem {
   constructor(private readonly random: () => number = Math.random) {}
@@ -57,7 +57,7 @@ export class UpgradeSystem {
     },
   ];
 
-  getChoices(stats: PlayerStats, chestTreasure?: TreasureId): UpgradeDefinition[] {
+  getChoices(stats: PlayerStats, chestTreasure?: TreasureId, source: UpgradeSource = chestTreasure ? 'chest' : 'level'): UpgradeDefinition[] {
     const pool = this.getAvailable(stats);
     const treasure = this.treasureChoice(stats, chestTreasure);
     const choices: UpgradeDefinition[] = treasure ? [treasure] : [];
@@ -65,7 +65,10 @@ export class UpgradeSystem {
       const picked = this.pickWeighted(candidates, stats);
       if (picked) choices.push(picked);
     };
-    choose(pool.filter(u => u.rank === 1));
+    const unlocks = pool.filter(u => u.rank === 1);
+    const firstGuard = source === 'level' && stats.level === 2 && unlocks.find(u => u.id === 'briar-guard');
+    if (firstGuard) choices.push(firstGuard);
+    else choose(unlocks);
     choose(pool.filter(u => u.rank !== undefined && u.rank > 1));
     while (choices.length < BALANCE.leveling.choices) {
       const remaining = pool.filter(u => !choices.some(choice => choice.id === u.id));
@@ -104,8 +107,8 @@ export class UpgradeSystem {
   }
 
   getAvailable(stats: PlayerStats): UpgradeDefinition[] {
-    const canRank = (id: AbilityId, s: PlayerStats) => (id !== 'ricochet-charm' || s.weaponId !== 'sword') &&
-      s.abilityRanks[id] < MAX_ABILITY_RANK && rankUnlocked(s.abilityRanks[id] + 1, s.level) && abilityAllowed(id, s.characterId);
+    const canRank = (id: AbilityId, s: PlayerStats) => s.abilityRanks[id] < MAX_ABILITY_RANK &&
+      rankUnlocked(s.abilityRanks[id] + 1, s.level) && abilityAllowed(id, s.characterId, s.weaponId);
     const abilities = ABILITY_IDS.filter(id => canRank(id, stats)).map(id => {
       const rank = (stats.abilityRanks[id] + 1) as AbilityRank;
       const tier = rank === AWAKENING_RANK || rank === ASCENSION_RANK ? tierName(id, rank) : undefined;
@@ -132,7 +135,7 @@ export class UpgradeSystem {
     if (!treasure) return relics;
     const slots = BALANCE.leveling.choices - 1;
     const choices = this.shuffle(relics).slice(0, slots);
-    if (choices.length < slots) choices.push(...this.getChoices(stats).slice(0, slots - choices.length));
+    if (choices.length < slots) choices.push(...this.getChoices(stats, undefined, 'boss').slice(0, slots - choices.length));
     return this.shuffle([...choices, treasure]);
   }
 
