@@ -227,6 +227,55 @@ test('shop weapon configs and storybook textures load cleanly', () => {
   assert.ok(createdTextures.has('briarblade-sword'));
 });
 
+test('Ricochet milestones ready one upgraded volley without bypassing auto-aim or the next cooldown', () => {
+  const { load, scene } = loadWithPhaserMocks();
+  const { WeaponSystem } = load('src/game/systems/WeaponSystem.ts');
+  const player = { x: 0, y: 0 }, target = makeEnemy(1, 100, 0);
+  for (const [rank, tier] of [[5, 0], [10, 1]]) {
+    const stats = new GameManager().playerStats;
+    const weapon = new WeaponSystem(scene), shots = [];
+    stats.abilityRanks['ricochet-charm'] = rank - 1;
+    weapon.update(350, player, stats, [target], shots);
+    assert.equal(shots.length, 1);
+    stats.abilityRanks['ricochet-charm'] = rank;
+    weapon.readyVolley();
+    weapon.update(16, player, stats, [], shots);
+    assert.equal(shots.length, 1, 'waits for a target');
+    weapon.update(16, player, stats, [target], shots);
+    weapon.update(16, player, stats, [target], shots);
+    assert.equal(shots.length, 2, 'only one immediate shot');
+    shots[1].markHit(target.id, [target]);
+    shots[1].spawnSplits(shots);
+    assert.equal(shots.length, 2 + ABILITIES.ricochet.chain[tier].splitCount);
+  }
+});
+
+test('an acorn milestone readies the new cast on resume, keeping its targeting and warning', () => {
+  const { load, scene } = loadWithPhaserMocks();
+  const { AbilitySystem } = load('src/game/systems/AbilitySystem.ts');
+  const player = { x: 0, y: 0 }, target = makeEnemy(1, 150, 0);
+  for (const [rank, kind] of [[5, 'oak'], [10, 'worldtree']]) {
+    const stats = new GameManager().playerStats;
+    const system = new AbilitySystem(scene, stats);
+    const sim = system.simulation;
+    stats.abilityRanks['acorn-shower'] = rank - 1;
+    stats.abilityRanks['bramble-snare'] = 5;
+    system.sync(player, 'locked');
+    stats.abilityRanks['acorn-shower'] = rank;
+    system.sync(player, 'locked');
+    system.awaken('acorn-shower');
+    system.update(16, player, [], [], assert.fail);
+    assert.equal(sim.acorns.length, 0);
+    system.update(16, player, [target], [], assert.fail);
+    assert.equal(sim.acorns.length, 1);
+    assert.equal(sim.acorns[0].oak, kind);
+    assert.equal(sim.acorns[0].landsAt, sim.elapsedMs + ABILITIES.acorn.warningMs);
+    assert.equal(sim.brambles.length, 0, 'other abilities keep their cooldowns');
+    system.update(16, player, [target], [], assert.fail);
+    assert.equal(sim.acorns.length, 1, 'normal cooldown resumes');
+  }
+});
+
 test('WeaponSystem supports manualAim override, auto-aim default, Nick power, and shrine frenzy', () => {
   const { load, scene } = loadWithPhaserMocks();
   const { WeaponSystem } = load('src/game/systems/WeaponSystem.ts');
@@ -925,9 +974,9 @@ test('a living timed boss leaves ordinary chest carriers and chest upgrades avai
   const player = { x: -2400, y: 6300 };
   const dispatched = [];
   chests.spawnCarrier = kind => { dispatched.push(kind); return true; };
-  chests.drops.addChest(player);
+  const chest = chests.drops.addChest(player, 'elite', 'honeycomb-jar');
 
-  assert.equal(chests.update(16, player, gm), true);
+  assert.equal(chests.update(16, player, gm), chest);
   assert.deepEqual(dispatched, ['featured-hedgehog']);
   assert.equal(chests.drops.chests.length, 0);
   assert.equal(gm.upgradeSource, 'chest');

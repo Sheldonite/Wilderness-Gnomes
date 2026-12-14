@@ -99,6 +99,27 @@ test('Chain Lightning keeps full damage per bounce and splits into seeking bolts
   assert.equal(plain.pendingSplit, undefined, 'unawakened bolts never split');
 });
 
+test('awakening resets firefly contact once and readies spores without bypassing movement', () => {
+  const { sim, stats } = simulation('firefly-orbit', 4);
+  const target = enemy(ABILITIES.firefly.radius, 0, 1000);
+  stats.abilityRanks['spore-trail'] = 4;
+  sim.update(16, origin, [target], [], damage);
+  assert.equal(target.health, 1000 - ABILITIES.firefly.damage);
+  stats.abilityRanks['firefly-orbit'] = stats.abilityRanks['spore-trail'] = 5;
+  sim.sync(origin);
+  sim.awaken('firefly-orbit');
+  sim.awaken('spore-trail');
+  sim.update(16, origin, [target], [], damage);
+  assert.equal(target.health, 1000 - ABILITIES.firefly.damage - ABILITIES.firefly.swarm[0].damage);
+  assert.equal(sim.spores.length, 0);
+  const afterHit = target.health;
+  sim.update(16, origin, [target], [], damage);
+  assert.equal(target.health, afterHit, 'per-target cooldown resumes');
+  sim.update(16, { x: ABILITIES.spore.spacing, y: 0 }, [], [], damage);
+  assert.equal(sim.spores.length, 1);
+  assert.equal(sim.spores[0].strength, ABILITIES.spore.damagePerSecond[5]);
+});
+
 test('Firefly Swarm sends fireflies at nearby foes and returns them to orbit; Inferno bites harder from farther', () => {
   for (const [rank, tier] of [[5, 0], [10, 1]]) {
     const { sim } = simulation('firefly-orbit', rank);

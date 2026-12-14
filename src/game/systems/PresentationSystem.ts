@@ -147,6 +147,11 @@ export class PresentationSystem {
     this.actors.forEach(actor => { actor.shadow.destroy(); actor.contact?.destroy(); }); this.actors.clear();
   }
 
+  celebrateAwakening(point: Vector2Like): void {
+    this.burst(point, LOOK.color.cream, 10);
+    this.burst(point, LOOK.color.gold, 36);
+  }
+
   private burst(point: Vector2Like, color: number, count: number, trail = false): void {
     if (reducedMotion()) return;
     let remaining = count;

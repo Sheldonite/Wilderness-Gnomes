@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { ChestDrops } = require('../artifacts/ability-tests/game/core/ChestDrops.js');
+const { ChestDrops, isInstantChest } = require('../artifacts/ability-tests/game/core/ChestDrops.js');
+const { BALANCE } = require('../artifacts/ability-tests/game/config/balance.js');
 const { getTreasure } = require('../artifacts/ability-tests/game/config/treasures.js');
 const { GameManager, xpThreshold } = require('../artifacts/ability-tests/game/core/GameManager.js');
 const { SceneryNavigation } = require('../artifacts/ability-tests/game/core/SceneryNavigation.js');
@@ -10,6 +11,15 @@ const origin = { x: 1600, y: 1600 };
 const ground = new SceneryNavigation(false);
 function seeded(seed) {
   return () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
+}
+
+function finishChestChoice(game, source, treasure) {
+  assert.equal(game.state, 'LevelUpPaused');
+  assert.equal(game.upgradeSource, source);
+  assert.equal(game.upgradeTreasure, treasure);
+  game.resumeAfterUpgrade();
+  assert.equal(game.state, 'Playing');
+  game.update(source === 'boss' ? BALANCE.leveling.milestoneGapMs : BALANCE.leveling.menuGapMs);
 }
 
 test('chests roll once per level (with level 3 guaranteed), including skipped levels, with a 40 percent threshold', () => {
@@ -66,8 +76,12 @@ test('normal chests independently roll every treasure rarity, including the very
     const chest = drops.addChest(origin, carrier);
     assert.equal(drops.collectNearby(chest.position, game), chest);
     assert.equal(chest.treasure ? getTreasure(chest.treasure).rarity : undefined, rarity);
-    assert.equal(game.upgradeSource, 'chest');
-    game.resumeAfterUpgrade();
+    assert.equal(isInstantChest(chest), !rarity);
+    if (rarity) finishChestChoice(game, 'chest', chest.treasure);
+    else {
+      assert.equal(game.state, 'Playing');
+      assert.equal(game.pendingUpgrades, 0);
+    }
   }
   assert.deepEqual(rolls, []);
 });
@@ -85,8 +99,12 @@ test('boss relic chests and explicit treasure rewards skip the random treasure r
   for (const [chest, treasure, owned] of cases) {
     assert.equal(drops.collectNearby(origin, game, owned), chest);
     assert.equal(chest.treasure, treasure);
-    assert.equal(game.upgradeSource, chest.kind);
-    game.resumeAfterUpgrade();
+    if (chest.kind === 'boss' || treasure) finishChestChoice(game, chest.kind, treasure);
+    else {
+      assert.equal(isInstantChest(chest), true);
+      assert.equal(game.state, 'Playing');
+      assert.equal(game.pendingUpgrades, 0);
+    }
   }
 });
 
@@ -96,18 +114,19 @@ test('treasure selection excludes owned items and avoids the previous offer when
   drops.addChest(origin, 'elite');
   const first = drops.collectNearby(origin, game).treasure;
   assert.equal(getTreasure(first).rarity, 'rare');
-  game.resumeAfterUpgrade();
+  finishChestChoice(game, 'chest', first);
   drops.addChest(origin, 'elite');
   const second = drops.collectNearby(origin, game).treasure;
   assert.notEqual(second, first);
   assert.equal(getTreasure(second).rarity, 'rare');
-  game.resumeAfterUpgrade();
+  finishChestChoice(game, 'chest', second);
   drops.addChest(origin, 'elite');
   assert.equal(drops.collectNearby(origin, game, { [first]: 1 }).treasure, second);
-  game.resumeAfterUpgrade();
+  finishChestChoice(game, 'chest', second);
   drops.addChest(origin, 'elite');
   assert.equal(drops.collectNearby(origin, game, { [first]: 1, [second]: 1 }).treasure, undefined);
-  assert.equal(game.upgradeSource, 'chest');
+  assert.equal(game.state, 'Playing');
+  assert.equal(game.pendingUpgrades, 0);
 });
 
 test('a treasure is one of the three normal chest choices, survives reroll, and is learned once', () => {
@@ -159,7 +178,7 @@ test('ordinary chests offer unowned sword treasures to Briarblade wielders', () 
     assert.equal(sword.playerStats.upgradeCounts[treasure], 1);
     assert.ok(ownedUpgrades(sword.playerStats).includes(treasure));
     acquired.add(treasure);
-    sword.resumeAfterUpgrade();
+    finishChestChoice(sword, 'chest', treasure);
   }
 
   assert.deepEqual(acquired, new Set(['briar-reach', 'wide-cut', 'riposte']));
@@ -228,7 +247,7 @@ test('open-woods chest placement skips water and keeps signed coordinates', () =
   assert.equal(getTreasure(chest.treasure).rarity, 'rare');
 });
 
-test('one chest gives one real upgrade, freezes the run, and leaves level and XP unchanged', () => {
+test('a chest with treasure gives one real choice, freezes the run, and leaves level and XP unchanged', () => {
   const drops = new ChestDrops(ground, seeded(56)), game = new GameManager(), upgrades = new UpgradeSystem(seeded(12));
   game.addXp(8); drops.pending = 1;
   const chest = drops.spawnNear(origin);
@@ -236,11 +255,14 @@ test('one chest gives one real upgrade, freezes the run, and leaves level and XP
   assert.equal(drops.collectNearby(chest.position, game), chest);
   assert.equal(drops.collectNearby(chest.position, game), undefined);
   assert.equal(game.state, 'LevelUpPaused'); assert.equal(game.upgradeSource, 'chest');
+  assert.ok(chest.treasure);
+  assert.equal(game.upgradeTreasure, chest.treasure);
   const health = game.playerStats.health;
   game.update(1000); game.damagePlayer(10); game.addXp(8);
   assert.equal(game.elapsedMs, 0); assert.equal(game.playerStats.health, health);
-  const choices = upgrades.getChoices(game.playerStats);
+  const choices = upgrades.getChoices(game.playerStats, game.upgradeTreasure);
   assert.equal(new Set(choices.map(choice => choice.id)).size, 3);
+  assert.ok(choices.some(choice => choice.id === chest.treasure));
   upgrades.applyUpgrade(choices[0], game.playerStats);
   game.resumeAfterUpgrade();
   assert.equal(game.playerStats.upgradeCounts[choices[0].id], 1);
@@ -259,7 +281,9 @@ test('ordinary and boss chests have more pickup reach vertically than horizontal
       const chest = kind === 'boss' ? drops.addBoss(origin) : drops.addChest(origin);
       const player = { x: origin.x + x, y: origin.y + y };
       assert.equal(drops.collectNearby(player, game), shouldCollect ? chest : undefined, `${kind} at (${x}, ${y})`);
-      assert.equal(game.state, shouldCollect ? 'LevelUpPaused' : 'Playing');
+      assert.equal(game.state, shouldCollect && kind === 'boss' ? 'LevelUpPaused' : 'Playing');
+      assert.equal(drops.chests.length, shouldCollect ? 0 : 1);
+      assert.equal(game.pendingUpgrades, 0);
     }
   }
 });
@@ -282,21 +306,81 @@ test('paused, dead and leveling players cannot consume chests; walls prevent col
   assert.equal(game.state, 'Playing');
 });
 
-test('queued XP rewards finish before a waiting chest, without losing either kind of upgrade', () => {
-  const game = new GameManager(), drops = new ChestDrops(ground, seeded(19));
-  drops.pending = 1; const chest = drops.spawnNear(origin);
+test('a treasure collected after a batch waits six active seconds and retains its original roll', () => {
+  const game = new GameManager(), rolls = [.05, .5];
+  const drops = new ChestDrops(ground, () => rolls.shift());
+  const chest = drops.addChest(origin);
   game.addXp(xpThreshold(1) + xpThreshold(2) + 10);
-  assert.equal(game.level, 2);
+  assert.equal(game.level, 3);
+  assert.equal(game.pickCount, 2);
+  assert.equal(game.pickNumber, 1);
   assert.equal(drops.collectNearby(chest.position, game), undefined);
   game.resumeAfterUpgrade();
   assert.equal(game.level, 3); assert.equal(game.state, 'LevelUpPaused');
+  assert.equal(game.pickNumber, 2);
   assert.equal(game.upgradeSource, 'level');
   assert.equal(drops.collectNearby(chest.position, game), undefined);
+  assert.deepEqual(rolls, [.05, .5]);
   game.resumeAfterUpgrade();
-  const xp = game.xp;
-  assert.ok(drops.collectNearby(chest.position, game));
+  assert.equal(drops.collectNearby(chest.position, game), chest);
+  assert.ok(chest.treasure);
+  assert.deepEqual(rolls, []);
+  assert.equal(drops.collectNearby(chest.position, game), undefined);
+  assert.equal(game.pendingUpgrades, 1);
+  assert.equal(game.state, 'Playing');
+  game.pause(); game.update(6000); game.resume();
+  game.update(5999);
+  assert.equal(game.state, 'Playing');
+  game.update(1);
+  assert.equal(game.state, 'LevelUpPaused');
+  assert.equal(game.pendingUpgrades, 0);
+  assert.equal(game.upgradeSource, 'chest');
+  assert.equal(game.upgradeTreasure, chest.treasure);
   game.resumeAfterUpgrade();
-  assert.equal(game.level, 3); assert.equal(game.xp, xp); assert.equal(game.state, 'Playing');
+  assert.equal(game.level, 3); assert.equal(game.xp, 10); assert.equal(game.state, 'Playing');
+});
+
+test('a plain chest still grants its instant upgrade during a menu gap without using a pending pick', () => {
+  const game = new GameManager(), drops = new ChestDrops(ground, () => .99);
+  const upgrades = new UpgradeSystem(() => .5);
+  game.addXp(xpThreshold(1));
+  game.resumeAfterUpgrade();
+  game.addXp(xpThreshold(2) + 8);
+  const chest = drops.addChest(origin, 'elite');
+  assert.equal(drops.collectNearby(origin, game), chest);
+  assert.equal(isInstantChest(chest), true);
+  assert.equal(drops.collectNearby(origin, game), undefined);
+  assert.equal(game.state, 'Playing');
+  const pick = upgrades.getInstantChestUpgrade(game.playerStats);
+  upgrades.applyUpgrade(pick, game.playerStats);
+  assert.equal(game.playerStats.upgradeCounts[pick.id], 1);
+  assert.equal(game.pendingUpgrades, 1);
+  assert.equal(game.level, 3);
+  assert.equal(game.xp, 8);
+  game.update(6000);
+  assert.equal(game.state, 'LevelUpPaused');
+  assert.equal(game.upgradeSource, 'level');
+  assert.equal(game.pickCount, 1);
+  assert.equal(game.pendingUpgrades, 0);
+});
+
+test('a boss reward from the ordinary deck still offers a choice and protects ten seconds of play', () => {
+  const game = new GameManager(), drops = new ChestDrops(ground, () => .99);
+  const chest = drops.addChest(origin, undefined, undefined, true);
+  assert.equal(drops.collectNearby(origin, game), chest);
+  assert.equal(chest.treasure, undefined);
+  assert.equal(isInstantChest(chest), false);
+  assert.equal(game.state, 'LevelUpPaused');
+  assert.equal(game.upgradeSource, 'chest');
+  assert.equal(game.bossUpgradeAvailable, false);
+  game.resumeAfterUpgrade();
+  game.addXp(xpThreshold(1));
+  game.update(9999);
+  assert.equal(game.state, 'Playing');
+  assert.equal(game.pendingUpgrades, 1);
+  game.update(1);
+  assert.equal(game.state, 'LevelUpPaused');
+  assert.equal(game.upgradeSource, 'level');
 });
 
 test('chest upgrades respect ability level gates and new runs have no old drops or rewards', () => {

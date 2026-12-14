@@ -11,8 +11,14 @@ export interface ChestDrop {
   id: number;
   position: Vector2Like;
   kind: 'chest' | 'boss';
+  /** Chief and exhausted relic pools still award a choice from the ordinary deck. */
+  bossReward?: boolean;
   carrier?: ChestCarrier;
   treasure?: TreasureId;
+}
+
+export function isInstantChest(chest: ChestDrop): boolean {
+  return chest.kind === 'chest' && !chest.bossReward && !chest.treasure;
 }
 
 // Cumulative odds per ordinary chest: 12% Rare, 4% Epic, and 1% Legendary.
@@ -88,7 +94,7 @@ export class ChestDrops {
       const dy = (player.y - position.y) / collectRangeY;
       return dx * dx + dy * dy <= 1 && this.navigation.clear(player, position, BALANCE.player.radius);
     });
-    if (index < 0 || !game.openChestUpgrade(this.chests[index].kind)) return;
+    if (index < 0) return;
     const [chest] = this.chests.splice(index, 1);
     const weaponId = game.playerStats.weaponId;
     if (chest.treasure) {
@@ -98,6 +104,7 @@ export class ChestDrops {
       const treasure = this.rollTreasure(owned, weaponId);
       if (treasure) chest.treasure = treasure;
     }
+    if (!isInstantChest(chest)) game.openChestUpgrade(chest.kind, chest.treasure, chest.bossReward);
     return chest;
   }
 
@@ -116,9 +123,10 @@ export class ChestDrops {
   }
 
   /** A standard upgrade chest left where a foe fell. */
-  addChest(position: Vector2Like, carrier?: ChestCarrier, treasure?: TreasureId): ChestDrop {
+  addChest(position: Vector2Like, carrier?: ChestCarrier, treasure?: TreasureId, bossReward = false): ChestDrop {
     const chest: ChestDrop = { id: ++this.nextId, position: { ...position }, kind: 'chest' };
     if (carrier) chest.carrier = carrier;
+    if (bossReward) chest.bossReward = true;
     if (treasure) chest.treasure = treasure;
     this.chests.push(chest); return chest;
   }

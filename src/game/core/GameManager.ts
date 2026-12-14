@@ -1,7 +1,7 @@
 import { BALANCE } from '../config/balance';
 import { ABILITIES, ABILITY_NAMES, BRIAR_GUARD, awakeningTier, emptyAbilityRanks } from '../config/abilities';
 import { BOSS_ABILITY_NAMES } from '../config/bossAbilities';
-import { getTreasure } from '../config/treasures';
+import { getTreasure, type TreasureId } from '../config/treasures';
 import { getWeapon } from '../config/weapons';
 import { COMPANION_BY_CHARACTER, COMPANION_NAMES, companionRankForLevel, companionPower, frankieBirdsForRank } from '../config/companions';
 import { CHARACTER_PASSIVES } from '../config/playerCharacters';
@@ -24,6 +24,9 @@ import { createRunId, marketBonuses, type MarketProfile } from './MarketProgress
 import { WOODLAND_SHRINE_REWARD, type ShrineReward } from './RunEvents';
 
 type PlayerDamageSource = 'contact' | 'direct' | 'boss-contact' | 'boss-direct' | 'boss-melee';
+type RewardMenu =
+  | { source: 'level'; count: number; readyAt: number }
+  | { source: 'chest' | 'boss'; treasure?: TreasureId; bossReward: boolean; cache?: boolean };
 
 /** XP needed to finish the given level: exponential early, then a fixed step per level. */
 export function xpThreshold(level: number): number {
@@ -37,7 +40,23 @@ export class GameManager {
   readonly runId = createRunId();
   readonly marketBonuses: ReturnType<typeof marketBonuses>;
   state: GameRunState = 'Playing';
-  upgradeSource: UpgradeSource = 'level';
+  private readonly pendingMenus: RewardMenu[] = [];
+  private currentMenu?: RewardMenu;
+  private nextMenuAt = 0;
+  private picksMade = 0;
+  get upgradeSource(): UpgradeSource { return this.currentMenu?.source ?? 'level'; }
+  get upgradeTreasure(): TreasureId | undefined {
+    return this.currentMenu?.source !== 'level' ? this.currentMenu?.treasure : undefined;
+  }
+  get choosingCache(): boolean { return this.currentMenu?.source === 'chest' && !!this.currentMenu.cache; }
+  get pickNumber(): number { return this.picksMade + 1; }
+  get pickCount(): number { return this.currentMenu?.source === 'level' ? this.currentMenu.count : 1; }
+  get pendingUpgrades(): number {
+    return this.pendingMenus.reduce((n, menu) => n + (menu.source === 'level' ? menu.count : 1), 0);
+  }
+  get pendingBossReward(): boolean {
+    return this.pendingMenus.some(menu => menu.source !== 'level' && menu.bossReward);
+  }
   bossUpgradeAvailable = false;
   /** Set once the final boss falls; the run may continue as an encore. */
   victorious = false;
@@ -191,6 +210,7 @@ export class GameManager {
         this.comboCount = 0;
       }
     }
+    this.openNextMenu();
   }
 
   private barkGrown = false;
@@ -244,33 +264,38 @@ export class GameManager {
     return this.getComboDamageMultiplier();
   }
 
-  addXp(amount: number): boolean {
+  addXp(amount: number, fromCrystal = false): boolean {
     if (this.state !== 'Playing') {
       return false;
     }
 
     const gained = amount > 0 ? Math.round(amount * this.getComboXpMultiplier()) : amount;
-    return this.gainXp(gained);
+    return this.gainXp(gained, fromCrystal);
   }
 
-  private gainXp(amount: number): boolean {
+  private gainXp(amount: number, fromCrystal = false): boolean {
+    if (!Number.isFinite(amount)) return false;
     this.xp += amount;
     if (this.state !== 'Playing' || this.xp < this.xpToNextLevel) {
       return false;
     }
 
-    this.advanceLevel();
-    return true;
-  }
-
-  private advanceLevel(): void {
-    this.upgradeSource = 'level';
-    this.xp -= this.xpToNextLevel;
-    this.level += 1;
+    // Levels, difficulty and companion growth take effect immediately. Only the choices wait.
+    const before = this.level;
+    while (this.xp >= this.xpToNextLevel) {
+      this.xp -= this.xpToNextLevel;
+      this.level += 1;
+      this.xpToNextLevel = xpThreshold(this.level);
+    }
     this.playerStats.level = this.level;
-    this.xpToNextLevel = xpThreshold(this.level);
     this.applyCompanionRank();
-    this.state = 'LevelUpPaused';
+    const batch = this.pendingMenus.find(menu => menu.source === 'level');
+    if (batch) batch.count += this.level - before;
+    else this.pendingMenus.push({
+      source: 'level', count: this.level - before,
+      readyAt: this.elapsedMs + (fromCrystal ? BALANCE.leveling.crystalBatchMs : 0)
+    });
+    return this.openNextMenu();
   }
 
   /** Review pages can set the level directly; keep the companion in step with it. */
@@ -279,21 +304,51 @@ export class GameManager {
     this.applyCompanionRank(false);
   }
 
-  openChestUpgrade(source: 'chest' | 'boss' = 'chest'): boolean {
+  /** Store the actual roll at pickup, even when the menu must wait. */
+  openChestUpgrade(source: 'chest' | 'boss' = 'chest', treasure?: TreasureId, bossReward = source === 'boss'): boolean {
     if (this.state !== 'Playing') return false;
-    this.upgradeSource = source;
-    this.bossUpgradeAvailable = source === 'boss';
+    this.pendingMenus.push({ source, treasure, bossReward });
+    return this.openNextMenu();
+  }
+
+  openCache(): boolean {
+    if (this.state !== 'Playing') return false;
+    this.pendingMenus.push({ source: 'chest', bossReward: false, cache: true });
+    return this.openNextMenu();
+  }
+
+  private openNextMenu(): boolean {
+    if (this.state !== 'Playing' || this.elapsedMs < this.nextMenuAt) return false;
+    const menu = this.pendingMenus[0];
+    if (!menu || (menu.source === 'level' && this.elapsedMs < menu.readyAt)) return false;
+    this.currentMenu = this.pendingMenus.shift();
+    this.bossUpgradeAvailable = menu.source === 'boss';
     this.state = 'LevelUpPaused';
     return true;
   }
 
-  resumeAfterUpgrade(): void {
-    if (this.state === 'LevelUpPaused') {
-      this.state = 'Playing';
-      this.upgradeSource = 'level';
-      this.bossUpgradeAvailable = false;
-      if (this.xp >= this.xpToNextLevel) this.advanceLevel();
+  /** Applies to both selected and instant awakenings. Paused time never spends the window. */
+  protectAwakening(id: AbilityId): void {
+    this.nextMenuAt = Math.max(this.nextMenuAt, this.elapsedMs + BALANCE.leveling.milestoneGapMs);
+    if (id === 'barkskin-ward' && this.bark) {
+      this.barkGrown = true;
+      this.wardLeaves = this.bark.leaves;
     }
+  }
+
+  resumeAfterUpgrade(): void {
+    if (this.state !== 'LevelUpPaused') return;
+    if (this.pickNumber < this.pickCount) {
+      this.picksMade++;
+      return;
+    }
+    const boss = this.currentMenu && this.currentMenu.source !== 'level' && this.currentMenu.bossReward;
+    const gap = boss ? BALANCE.leveling.milestoneGapMs : BALANCE.leveling.menuGapMs;
+    this.nextMenuAt = Math.max(this.nextMenuAt, this.elapsedMs + gap);
+    this.currentMenu = undefined;
+    this.picksMade = 0;
+    this.state = 'Playing';
+    this.bossUpgradeAvailable = false;
   }
 
   /** Consumes one upgrade card reroll if any remain. */
@@ -476,6 +531,7 @@ export class GameManager {
     const wardStatus = this.wardStatus;
     const wardLeaves = this.bark ? this.wardLeaves : (wardStatus === 'ready' ? 1 : 0);
     return {
+      pendingUpgrades: this.pendingUpgrades,
       health: this.playerStats.health,
       maxHealth: this.playerStats.maxHealth,
       xp: this.xp,

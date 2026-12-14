@@ -1,11 +1,17 @@
 # Treasure chests
 
-Each level, including level 1, gets one independent 40% chest roll: an average of two chests per five levels. Individual five-level stretches can have more or fewer. Skipped levels receive their rolls, and staying on a level never rerolls it.
+Each level gets one chest roll, including level 1. The base chance is 40%, with a guaranteed featured hedgehog at level 3. Skipped levels receive their rolls, and staying on a level never rerolls it. Defeat the golden carrier to drop its chest on dry ground. Unopened chests stay on the map for the rest of the run.
 
-Chests appear 120–260 pixels from the player on dry, reachable ground, at least 70 pixels apart. Failed placements stay pending and retry every half-second. Unopened chests remain on the map until collected or the run ends. Gold rings, sparkles and a “FREE UPGRADE” label distinguish them from XP crystals; reduced-motion mode keeps the glow still.
+## What happens on pickup
 
-Approaching within 38 pixels opens three normal upgrade choices and pauses the run. Selecting one grants an extra upgrade without changing the player's level, XP, or XP threshold. Normal rank limits, companion requirements and the level-10 awakening gate still apply. Chests cannot be collected while paused, choosing another upgrade, or after death; queued XP level-ups finish first.
+Walk close to the chest with a clear path to collect it. A chest grants one reward without spending XP or changing your level.
 
-Every ordinary chest can offer a treasure as one of its three upgrade cards. The loot roll is 12% Rare, 4% Epic, and 1% Legendary. Boss challenges can put specific Legendary treasures among the relic choices. Pick a treasure to use its power for the rest of the run alongside your other upgrades.
+- **Ordinary chest** — One eligible owned ability gains a rank immediately. Every eligible ability has the same chance, regardless of rank. If none can advance, the chest unlocks a random compatible ability. If none remain, it grants a random available stat upgrade. A short notification shows the result above the XP bar while you keep playing.
+- **Treasure** — The loot roll is 12% Rare, 4% Epic and 1% Legendary. The Briarblade Sword can also reveal an unowned sword treasure when that roll yields nothing. A treasure gives you a choice of cards. Rerolling keeps the treasure available.
+- **Boss reward** — Boss chests offer relics and can include a Legendary treasure earned through a challenge. The Squirrel Chief and bosses with a fully upgraded relic pool still offer a choice from the regular deck.
 
-Development preview: `?review=chests` guarantees one chest and provides controls to collect it and trigger a normal level-up. The preview is disabled in production. Automated tests cover spawn frequency, placement, blocked-ground retries, single-use collection, pause behavior, XP preservation, queued level-ups, gates and fresh-run state. Browser verification confirmed the visible chest, health upgrade from 100 to 120 at level 1 with 0 XP, and the subsequent normal level-2 selection.
+## Timing
+
+After a choice, you get at least six seconds of play before another upgrade menu. Boss rewards, rank 5 awakenings and rank 10 ascensions give you ten seconds. Pausing the game stops the clock. XP, ordinary upgrades and new treasure rolls still count during this window. The XP bar shows how many choices are waiting, including Mothkeeper caches.
+
+The development preview at `?review=chests` guarantees one chest and provides controls to collect it and trigger a level-up. The reward is still random.

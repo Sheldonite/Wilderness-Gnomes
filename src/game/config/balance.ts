@@ -263,6 +263,12 @@ export const BALANCE = {
     magnetSpeed: 420
   },
   leveling: {
+    menuGapMs: 6000,
+    milestoneGapMs: 10000,
+    /** Let a cluster of arriving crystals count toward the same draft. */
+    crystalBatchMs: 350,
+    awakeningSlowMs: 560,
+    awakeningTimeScale: 0.38,
     baseThreshold: 116,
     thresholdGrowth: 1.22,
     linearFromLevel: 10,        // past here each level needs a fixed amount more, not a percentage

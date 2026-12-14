@@ -76,14 +76,23 @@ test('all ability ranks have real next-benefit descriptions; stale cards cannot 
   assert.ok(!upgrades.getAvailable(stats).some(c => c.id === 'fire-rate'));
 });
 
-test('queued XP levels are preserved and resume one selection at a time', () => {
+test('multi-level XP grants all levels immediately and batches the picks in one pause', () => {
   const { xpThreshold: threshold } = require('../artifacts/ability-tests/game/core/GameManager.js');
   // enough XP for exactly two level-ups, with some left over
   const grant = threshold(1) + threshold(2) + Math.floor(threshold(3) / 2);
   const manager = new GameManager();
-  manager.addXp(grant); assert.equal(manager.level, 2);
+  assert.equal(manager.addXp(grant), true);
+  assert.equal(manager.level, 3);
+  assert.equal(manager.playerStats.level, 3);
+  assert.equal(manager.xpToNextLevel, threshold(3));
+  assert.equal(manager.xp, Math.floor(threshold(3) / 2));
+  assert.equal(manager.state, 'LevelUpPaused');
+  assert.equal(manager.pickNumber, 1); assert.equal(manager.pickCount, 2);
   manager.resumeAfterUpgrade(); assert.equal(manager.level, 3); assert.equal(manager.state, 'LevelUpPaused');
+  assert.equal(manager.pickNumber, 2); assert.equal(manager.pickCount, 2);
   manager.resumeAfterUpgrade(); assert.equal(manager.state, 'Playing'); assert.equal(manager.xp, grant - threshold(1) - threshold(2));
+  assert.equal(manager.pendingUpgrades, 0);
+  assert.equal(manager.pickNumber, 1);
 });
 
 test('Barkskin blocks contact, protects for 500ms, then recharges on the gameplay clock', () => {

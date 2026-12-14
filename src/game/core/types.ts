@@ -105,6 +105,7 @@ export interface UpgradeDefinition {
 }
 
 export interface HudSnapshot {
+  pendingUpgrades?: number;
   health: number;
   maxHealth: number;
   xp: number;

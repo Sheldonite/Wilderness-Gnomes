@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { GameManager } = require('../artifacts/ability-tests/game/core/GameManager.js');
+const { GameManager, xpThreshold } = require('../artifacts/ability-tests/game/core/GameManager.js');
 const { UpgradeSystem } = require('../artifacts/ability-tests/game/systems/UpgradeSystem.js');
 const { FrankieFlock } = require('../artifacts/ability-tests/game/core/FrankieFlock.js');
 const { TobiasSwim } = require('../artifacts/ability-tests/game/core/TobiasSwim.js');
@@ -66,8 +66,34 @@ test('levelling grows all four companions through rank ten and announces each ra
       assert.equal(stats.companionRank, Math.min(level, 10), context);
       assert.equal(game.consumeCompanionGrowth(), level <= 10 ? level : 0, context);
       assert.equal(game.consumeCompanionGrowth(), 0, context);
+      if (level > 2) {
+        assert.equal(game.state, 'Playing', context);
+        assert.equal(game.pendingUpgrades, 1, context);
+        game.update(BALANCE.leveling.menuGapMs);
+      }
+      assert.equal(game.state, 'LevelUpPaused', context);
       game.resumeAfterUpgrade();
+      assert.equal(game.state, 'Playing', context);
     }
+  }
+});
+
+test('a burst of crystal XP grows companions before the draft and announces the final rank just once', () => {
+  for (const character of CHARACTERS) {
+    const game = new GameManager('spell', undefined, character);
+    game.addXp(xpThreshold(1) + xpThreshold(2), true);
+    assert.equal(game.state, 'Playing');
+    assert.equal(game.level, 3);
+    assert.equal(game.playerStats.companionRank, 3);
+    assert.equal(game.consumeCompanionGrowth(), 3);
+    assert.equal(game.consumeCompanionGrowth(), 0);
+    game.update(BALANCE.leveling.crystalBatchMs);
+    assert.equal(game.state, 'LevelUpPaused');
+    assert.equal(game.pickCount, 2);
+    game.resumeAfterUpgrade();
+    game.resumeAfterUpgrade();
+    assert.equal(game.state, 'Playing');
+    assert.equal(game.consumeCompanionGrowth(), 0);
   }
 });
 

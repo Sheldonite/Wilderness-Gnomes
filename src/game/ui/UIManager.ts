@@ -23,9 +23,17 @@ export interface HudUiOptions {
 }
 
 export interface LevelUpActions {
+  /** One-based position within a group of levels earned together. */
+  pickNumber?: number;
+  pickCount?: number;
   rerollsRemaining?: number;
   onReroll?: () => UpgradeDefinition[] | undefined;
   onSkip?: () => void;
+}
+
+interface UpgradeReceipt {
+  html: string;
+  kind: 'standard' | 'ascension' | 'chest';
 }
 
 export interface DamageBreakdownItem {
@@ -85,11 +93,13 @@ export class UIManager {
   private readonly touchDashCooldown: HTMLElement;
   private overlay?: HTMLElement;
   private previousFocus?: HTMLElement;
+  private lastBatchPick?: { time: number; x: number; y: number };
   private buildFingerprint = '';
   private lastStatusFingerprint = '';
   private treasureLabel = '';
   private treasureDetail = '';
   private receiptUntil = 0;
+  private readonly receiptQueue: UpgradeReceipt[] = [];
   private lastSnapshot = '';
   private muted: boolean;
   private manualAim: boolean;
@@ -332,9 +342,12 @@ export class UIManager {
 
   update(snapshot: HudSnapshot): void {
     if (this.receiptUntil && this.gameManager.elapsedMs >= this.receiptUntil) {
-      const receipt = this.root.querySelector<HTMLElement>('.upgrade-receipt');
-      if (receipt) receipt.hidden = true;
-      this.receiptUntil = 0;
+      const next = this.receiptQueue.shift();
+      if (next) this.displayReceipt(next);
+      else {
+        this.query('.upgrade-receipt').hidden = true;
+        this.receiptUntil = 0;
+      }
     }
     this.refreshBuild();
     this.updateStatusStrip(snapshot);
@@ -345,7 +358,8 @@ export class UIManager {
     this.xpFill.style.transform = `scaleX(${Math.max(0, Math.min(1, snapshot.xp / snapshot.xpToNextLevel))})`;
     const displayedHealth = Math.min(Math.ceil(snapshot.health), snapshot.maxHealth);
     this.healthValue.textContent = `${displayedHealth} / ${snapshot.maxHealth}`;
-    this.xpValue.textContent = `${snapshot.xp} / ${snapshot.xpToNextLevel} XP`;
+    const queued = snapshot.pendingUpgrades ?? 0;
+    this.xpValue.textContent = `${snapshot.xp} / ${snapshot.xpToNextLevel} XP${queued > 0 ? ` · ${queued} queued` : ''}`;
     this.level.textContent = String(snapshot.level); this.level.setAttribute('aria-label', `Level ${snapshot.level}`);
     this.time.textContent = formatTime(snapshot.elapsedSeconds); this.kills.textContent = String(snapshot.kills);
     const totalGold = goldFormat.format(snapshot.goldBalance ?? 0);
@@ -442,6 +456,23 @@ export class UIManager {
     this.focusFirst();
   }
 
+  /** The chest reward has already been applied. Capture its values before another drop changes them. */
+  showChestUpgrade(choice: UpgradeDefinition): void {
+    this.refreshBuild();
+    const stats = this.gameManager.playerStats;
+    const { id } = choice;
+    const name = upgradeName(id, stats);
+    const rank = upgradeRank(id, stats);
+    const tier = isAbility(id) && (rank === AWAKENING_RANK || rank === ASCENSION_RANK) ? tierName(id, rank) : undefined;
+    const milestone = tier ? `<small>${rank === ASCENSION_RANK ? 'Ascended' : 'Awakened'} · ${this.escapeHtml(tier)}</small>` : '';
+    const change = isRanked(id) ? (rank > 1 ? ` · Rank ${rank - 1} → ${rank}` : ' · Rank 1') : '';
+    const benefit = isRanked(id) ? upgradeSummary(choice, stats) : upgradeBenefit(id, stats);
+    this.enqueueReceipt({
+      kind: 'chest',
+      html: `<div class="chest-receipt">${upgradePixelIcon('chest')}<div>${milestone}<strong>${this.escapeHtml(name)}${change}</strong><span>${this.escapeHtml(benefit)}</span></div></div>`
+    });
+  }
+
   showLevelUp(
     choices: UpgradeDefinition[],
     onChoose: (choice: UpgradeDefinition) => void,
@@ -451,9 +482,14 @@ export class UIManager {
   ): void {
     const boss = source === 'boss', chest = source === 'chest';
     const mixedBossRewards = boss && choices.some(choice => !isBossAbility(choice.id));
-    const list = this.createOverlay(boss ? (mixedBossRewards ? 'Boss rewards' : 'Boss relics') : chest ? 'Treasure found' : 'Level up',
-      `Choose one ${boss && !mixedBossRewards ? 'relic' : 'upgrade'}.`,
-      boss ? 'BOSS DEFEATED' : chest ? 'FREE UPGRADE' : `LEVEL ${this.gameManager.level}`, boss ? 'crownfire' : chest ? 'chest' : 'star', 'upgrade-panel');
+    const pickCount = source === 'level' ? actions?.pickCount ?? 1 : 1;
+    const pickNumber = actions?.pickNumber ?? 1;
+    const morePicks = pickNumber < pickCount;
+    const title = pickCount > 1 ? `Level up ×${pickCount}` : 'Level up';
+    const list = this.createOverlay(boss ? (mixedBossRewards ? 'Boss rewards' : 'Boss relics') : chest ? 'Treasure found' : title,
+      pickCount > 1 ? `Pick ${pickNumber} of ${pickCount}` : `Choose one ${boss && !mixedBossRewards ? 'relic' : 'upgrade'}.`,
+      boss ? 'BOSS DEFEATED' : chest ? 'FREE UPGRADE' : `LEVEL ${this.gameManager.level}`, boss ? 'crownfire' : chest ? 'chest' : 'star',
+      'upgrade-panel', pickCount > 1 && pickNumber > 1);
     const panel = list.parentElement!;
     const overlay = this.overlay!;
     const stats = this.gameManager.playerStats;
@@ -462,8 +498,19 @@ export class UIManager {
     list.classList.add('upgrade-grid');
     if (companionNote) list.insertAdjacentHTML('beforebegin', `<p class="companion-growth">${icon('paw')} ${this.escapeHtml(companionNote)}</p>`);
     let selected = false;
-    // Keyboard activation has no pointer click count. Script-dispatched events aren't trusted.
-    const canChoose = (event: MouseEvent) => event.isTrusted && event.detail > 0 && !selected && this.overlay === overlay;
+    // The second click of a double-click can land on a new card, resetting the browser click count.
+    const canChoose = (event: MouseEvent) => {
+      if (!event.isTrusted || event.detail < 1 || selected || this.overlay !== overlay || panel.querySelector('.upgrade-grid') !== list) return false;
+      const last = this.lastBatchPick;
+      if (!last) return true;
+      const sameSpot = Math.hypot(event.clientX - last.x, event.clientY - last.y) < 8;
+      return event.detail === 1 && (!sameSpot || event.timeStamp - last.time >= 250);
+    };
+    const finishPick = (event: MouseEvent) => {
+      selected = true;
+      if (morePicks) this.lastBatchPick = { time: event.timeStamp, x: event.clientX, y: event.clientY };
+      else this.clearOverlay();
+    };
 
     const renderChoices = (currentChoices: UpgradeDefinition[], rerolled: boolean) => {
       list.innerHTML = '';
@@ -514,10 +561,10 @@ export class UIManager {
           <span class="upgrade-select">${action}<span class="upgrade-caret" aria-hidden="true"></span></span>`;
         button.addEventListener('click', event => {
           if (!canChoose(event) || !Array.from(list.children).includes(button)) return;
-          selected = true;
-          this.clearOverlay();
+          finishPick(event);
           onChoose(choice);
           this.refreshBuild();
+          if (morePicks) return;
           if (treasure) {
             this.showReceipt(`${name} · ${treasureLabel(treasure.rarity)}`, this.escapeHtml(summary));
           } else {
@@ -570,11 +617,10 @@ export class UIManager {
         skipButton.setAttribute('aria-label', 'Skip upgrade for +15 HP and +1 Gold');
         skipButton.addEventListener('click', event => {
           if (!canChoose(event)) return;
-          selected = true;
-          this.clearOverlay();
+          finishPick(event);
           actions.onSkip?.();
           this.refreshBuild();
-          this.showReceipt('Upgrade skipped', '+15 HP · +1 Gold');
+          if (!morePicks) this.showReceipt('Upgrade skipped', '+15 HP · +1 Gold');
         });
         actionBar.append(skipButton);
       }
@@ -922,14 +968,29 @@ export class UIManager {
   }
 
   private showReceipt(heading: string, detail: string, ascension = false): void {
-    const receipt = this.root.querySelector<HTMLElement>('.upgrade-receipt');
-    if (!receipt) return;
-    receipt.classList.toggle('is-ascension', ascension);
-    receipt.innerHTML = ascension
+    const html = ascension
       ? `<div class="ascension-receipt-emblem">${upgradePixelIcon('star')}</div><div><small>ASCENSION COMPLETE</small><strong>${heading}</strong><span>${detail}</span></div>`
       : `<strong>${heading}</strong><span>${detail}</span>`;
+    this.enqueueReceipt({ kind: ascension ? 'ascension' : 'standard', html });
+  }
+
+  private enqueueReceipt(next: UpgradeReceipt): void {
+    // Ordinary picks have already been seen on a card. Instant chest upgrades need their own time on screen.
+    if (this.receiptUntil && (this.query('.upgrade-receipt').classList.contains('is-chest') || this.receiptQueue.length)) {
+      if (this.receiptQueue.at(-1)?.kind === 'standard') this.receiptQueue.pop();
+      this.receiptQueue.push(next);
+      return;
+    }
+    this.displayReceipt(next);
+  }
+
+  private displayReceipt({ kind, html }: UpgradeReceipt): void {
+    const receipt = this.query('.upgrade-receipt');
+    receipt.classList.toggle('is-ascension', kind === 'ascension');
+    receipt.classList.toggle('is-chest', kind === 'chest');
+    receipt.innerHTML = html;
     receipt.hidden = false;
-    this.receiptUntil = this.gameManager.elapsedMs + 4000;
+    this.receiptUntil = this.gameManager.elapsedMs + (kind === 'chest' ? 2500 : 4000);
   }
 
   private breakdownIcon(id: string): string {
@@ -982,16 +1043,23 @@ export class UIManager {
     this.query('.companion-badge').title = `${name} · ${rank}\n${growth} · ${detail}`;
   }
 
-  private createOverlay(title: string, body: string, eyebrow: string, emblem: string, className: string): HTMLElement {
+  private createOverlay(title: string, body: string, eyebrow: string, emblem: string, className: string, continueBatch = false): HTMLElement {
+    const upgrade = className === 'upgrade-panel';
+    const heading = `<span class="panel-emblem">${upgrade ? upgradePixelIcon(emblem) : icon(emblem)}</span><p class="eyebrow">${eyebrow}</p><h2 id="overlay-title">${title}</h2><p id="overlay-body" class="panel-intro">${body}</p>`;
+    const contents = `${upgrade ? `<header class="upgrade-header">${heading}</header>` : heading}<div class="panel-actions"></div>`;
+    const existing = continueBatch && this.overlay?.querySelector<HTMLElement>('.upgrade-panel');
+    if (existing) {
+      existing.innerHTML = contents;
+      existing.scrollTop = 0;
+      return existing.querySelector('.panel-actions')!;
+    }
     this.clearOverlay();
     this.resetJoystick();
     this.previousFocus = typeof HTMLElement !== 'undefined' && document.activeElement instanceof HTMLElement
       ? document.activeElement
       : undefined;
     this.overlay = document.createElement('div'); this.overlay.className = 'storybook-overlay';
-    const upgrade = className === 'upgrade-panel';
-    const heading = `<span class="panel-emblem">${upgrade ? upgradePixelIcon(emblem) : icon(emblem)}</span><p class="eyebrow">${eyebrow}</p><h2 id="overlay-title">${title}</h2><p id="overlay-body" class="panel-intro">${body}</p>`;
-    this.overlay.innerHTML = `<section class="storybook-panel ${className}" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-body">${upgrade ? `<header class="upgrade-header">${heading}</header>` : heading}<div class="panel-actions"></div></section>`;
+    this.overlay.innerHTML = `<section class="storybook-panel ${className}" role="dialog" aria-modal="true" aria-labelledby="overlay-title" aria-describedby="overlay-body">${contents}</section>`;
     this.root.append(this.overlay); return this.overlay.querySelector('.panel-actions')!;
   }
 
@@ -1002,6 +1070,7 @@ export class UIManager {
 
   private focusFirst(): void { this.overlay?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true }); }
   private clearOverlay(): void {
+    this.lastBatchPick = undefined;
     this.overlay?.remove();
     this.overlay = undefined;
     this.previousFocus?.focus({ preventScroll: true });

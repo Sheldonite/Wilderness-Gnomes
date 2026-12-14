@@ -57,6 +57,16 @@ export class UpgradeSystem {
     },
   ];
 
+  /** Ordinary chests give every eligible owned ability an equal chance at its next rank. */
+  getInstantChestUpgrade(stats: PlayerStats): UpgradeDefinition {
+    const pool = this.getAvailable(stats);
+    const owned = pool.filter(choice => choice.rank !== undefined && choice.rank > 1);
+    const unlocks = pool.filter(choice => choice.rank === 1);
+    // If every ability is capped or locked, the remaining pool contains only valid stats.
+    const candidates = owned.length ? owned : unlocks.length ? unlocks : pool;
+    return candidates[Math.floor(this.random() * candidates.length)];
+  }
+
   getChoices(stats: PlayerStats, chestTreasure?: TreasureId, source: UpgradeSource = chestTreasure ? 'chest' : 'level'): UpgradeDefinition[] {
     const pool = this.getAvailable(stats);
     const treasure = this.treasureChoice(stats, chestTreasure);

@@ -31,6 +31,7 @@ import { Acorn } from '../../entities/Acorn';
 import { CameraController } from '../camera/CameraController';
 import { CompanionSystem } from '../../systems/CompanionSystem';
 import { ChestSystem } from '../../systems/ChestSystem';
+import { isInstantChest } from '../../core/ChestDrops';
 import { RareRockSystem } from '../../systems/RareRockSystem';
 import { TreasureSystem } from '../../systems/TreasureSystem';
 import { TREASURES, TREASURE_EFFECTS, type TreasureId } from '../../config/treasures';
@@ -55,7 +56,7 @@ import { AbilitySystem } from '../../systems/AbilitySystem';
 import { audioSystem } from '../../systems/AudioSystem';
 import { CombatResolver, type CombatTarget, type DealDamage } from '../../core/CombatResolver';
 import { isAbility } from '../../core/UpgradeProgress';
-import { ABILITY_IDS, AWAKENING_RANK } from '../../config/abilities';
+import { ABILITY_IDS, ASCENSION_RANK, AWAKENING_RANK, tierName } from '../../config/abilities';
 import { MYSTERY_SPRITE_KEY } from '../../config/companionSprite';
 import { MIDNIGHT_SPRITE_KEY } from '../../config/midnightSprite';
 import { FRANKIE_PORTRAIT_KEY } from '../../config/frankieSprite';
@@ -74,7 +75,8 @@ export class GameScene extends Phaser.Scene {
   private chestSystem!: ChestSystem;
   private rareRocks!: RareRockSystem;
   private treasures!: TreasureSystem;
-  private foundTreasure?: TreasureId;
+  private awakeningSlowRemainingMs = 0;
+  private readonly pendingAwakenings: string[] = [];
   private readonly awardedLegendaries = new Set<TreasureId>();
   private rewindProtectionUntil = 0;
   private bossPowers!: BossPowerSystem;
@@ -162,7 +164,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(data: { characterId?: string; weaponId?: string; skipReview?: boolean }): void {
-    this.foundTreasure = undefined;
+    this.awakeningSlowRemainingMs = 0;
+    this.pendingAwakenings.length = 0;
     this.awardedLegendaries.clear();
     this.rewindProtectionUntil = 0;
     this.levelUpDisplayed = false;
@@ -823,7 +826,19 @@ export class GameScene extends Phaser.Scene {
 
     this.levelUpDisplayed = false;
     this.pausedDisplayed = false;
+    if (this.pendingAwakenings.length) this.celebrateAwakenings();
+    if (this.awakeningSlowRemainingMs > 0) {
+      const slowMs = Math.min(deltaMs, this.awakeningSlowRemainingMs);
+      this.awakeningSlowRemainingMs -= slowMs;
+      deltaMs -= slowMs * (1 - BALANCE.leveling.awakeningTimeScale);
+    }
     this.gameManager.update(deltaMs);
+    if (this.gameManager.state !== 'Playing') {
+      this.setPresentationPaused(true);
+      this.aimReticle.setVisible(false);
+      this.showLevelUpOnce();
+      return;
+    }
     if (this.gameManager.consumeWakingReward()) {
       this.spawnFloatingNotice('Woods Awakened! +1 Reroll · +8 Gold', this.player.position);
       audioSystem.play('shrine');
@@ -848,31 +863,25 @@ export class GameScene extends Phaser.Scene {
     this.rareRocks.update(deltaMs, this.player.position, !mainBossActive);
     const openedCache = this.treasures.update(this.gameManager.elapsedMs, this.gameManager.level, this.player.position,
       this.player.radius, this.enemies, this.combat.damage, amount => this.healFromTreasure(amount));
-    if (openedCache && this.gameManager.openChestUpgrade()) {
-      this.levelUpDisplayed = true;
-      this.setPresentationPaused(true);
-      this.uiManager.showTreasureCache(gold => {
-        if (gold) {
-          this.gameManager.bonusGold += TREASURE_EFFECTS.moth.gold;
-          this.spawnFloatingNotice(`+${TREASURE_EFFECTS.moth.gold} Gold`, this.player.position);
-        } else {
-          this.healFromTreasure(TREASURE_EFFECTS.moth.heal);
-        }
-        audioSystem.play('shrine');
-        this.levelUpDisplayed = false;
-        this.gameManager.resumeAfterUpgrade();
-      });
-      return;
-    }
-    if (this.chestSystem.update(deltaMs, this.player.position, this.gameManager)) {
-      const eliteChest = this.chestSystem.consumeCollectedEliteChest();
-      if (eliteChest && this.treasures.revealCache(eliteChest, this.player.position, this.player.radius)) {
-        this.spawnFloatingNotice('Mothkeeper’s Pin · Follow the moth', eliteChest, '#efcbff');
-      }
-      this.foundTreasure = this.chestSystem.consumeTreasure();
+    if (openedCache && this.gameManager.openCache()) {
       this.setPresentationPaused(true);
       this.showLevelUpOnce();
       return;
+    }
+    const chest = this.chestSystem.update(deltaMs, this.player.position, this.gameManager);
+    if (chest) {
+      if (chest.carrier && this.treasures.revealCache(chest.position, this.player.position, this.player.radius)) {
+        this.spawnFloatingNotice('Mothkeeper’s Pin · Follow the moth', chest.position, '#efcbff');
+      }
+      if (isInstantChest(chest)) {
+        const choice = this.upgradeSystem.getInstantChestUpgrade(this.gameManager.playerStats);
+        this.applyUpgrade(choice, true);
+        this.uiManager.showChestUpgrade(choice);
+      } else if (this.gameManager.state !== 'Playing') {
+        this.setPresentationPaused(true);
+        this.showLevelUpOnce();
+        return;
+      }
     }
     const healthBefore = this.gameManager.playerStats.health;
     this.squirrelChief.update(deltaMs, this.player.position, this.player.radius);
@@ -889,7 +898,10 @@ export class GameScene extends Phaser.Scene {
     if (this.gameManager.state !== 'Playing') return;
     if (this.victoryInMs > 0) {
       this.victoryInMs -= deltaMs;
-      if (this.victoryInMs <= 0) { this.showVictory(); return; }
+      if (this.victoryInMs <= 0) {
+        if (this.gameManager.pendingBossReward) this.victoryInMs = 1;
+        else { this.showVictory(); return; }
+      }
     }
 
     const difficulty = this.gameManager.getDifficultyMinutes();
@@ -1071,12 +1083,12 @@ export class GameScene extends Phaser.Scene {
         const treasure = candidate && this.canOfferLegendary(candidate) ? candidate : undefined;
         if (treasure) this.awardedLegendaries.add(treasure);
         if (bossId === 'chief') {
-          this.chestSystem.dropChest(enemy.position);
+          this.chestSystem.dropChest(enemy.position, undefined, undefined, true);
           this.gameManager.bonusGold += 3;
         } else if (this.upgradeSystem.getBossChoices(this.gameManager.playerStats).length > 0) {
           this.chestSystem.dropBoss(enemy.position, treasure);
         } else {
-          this.chestSystem.dropChest(enemy.position, undefined, treasure);
+          this.chestSystem.dropChest(enemy.position, undefined, treasure, true);
         }
         if (bossId === 'king' && schedule.storyFinished && !this.gameManager.victorious) {
           this.gameManager.victorious = true;
@@ -1193,14 +1205,57 @@ export class GameScene extends Phaser.Scene {
     );
   }
 
+  private applyUpgrade(choice: UpgradeDefinition, instant = false): void {
+    const game = this.gameManager;
+    if (isBossAbility(choice.id)) this.upgradeSystem.applyBossUpgrade(choice, game);
+    else this.upgradeSystem.applyUpgrade(choice, game.playerStats);
+    const { id, rank } = choice;
+    const milestone = isAbility(id) && (rank === AWAKENING_RANK || rank === ASCENSION_RANK);
+    if (milestone) game.protectAwakening(id);
+    this.abilities.sync(this.player.position, game.wardStatus, game.wardLeaves);
+    if (milestone) {
+      this.abilities.awaken(id);
+      if (id === 'ricochet-charm') this.weaponSystem.readyVolley();
+      this.pendingAwakenings.push(tierName(id, rank) ?? choice.title);
+      if (instant) this.celebrateAwakenings();
+    } else if (!instant) {
+      audioSystem.play('upgrade-pick');
+      if (game.pickNumber === game.pickCount && !this.pendingAwakenings.length) {
+        this.events.emit('presentation:level', this.player.position);
+      }
+    }
+  }
+
+  // A pick early in a batch should shine when the player gets control back.
+  private celebrateAwakenings(): void {
+    audioSystem.play('awakening');
+    this.presentation.celebrateAwakening(this.player.position);
+    this.spawnFloatingNotice(this.pendingAwakenings.join(' · '), this.player.position);
+    this.pendingAwakenings.length = 0;
+    if (!reducedMotion()) this.awakeningSlowRemainingMs = BALANCE.leveling.awakeningSlowMs;
+  }
+
   private showLevelUpOnce(): void {
     if (this.levelUpDisplayed) {
       return;
     }
 
     this.levelUpDisplayed = true;
-    const chestTreasure = this.foundTreasure;
-    this.foundTreasure = undefined;
+    if (this.gameManager.choosingCache) {
+      this.uiManager.showTreasureCache(gold => {
+        if (gold) {
+          this.gameManager.bonusGold += TREASURE_EFFECTS.moth.gold;
+          this.spawnFloatingNotice(`+${TREASURE_EFFECTS.moth.gold} Gold`, this.player.position);
+        } else {
+          this.healFromTreasure(TREASURE_EFFECTS.moth.heal);
+        }
+        audioSystem.play('shrine');
+        this.levelUpDisplayed = false;
+        this.gameManager.resumeAfterUpgrade();
+      });
+      return;
+    }
+    const chestTreasure = this.gameManager.upgradeTreasure;
     const stats = this.gameManager.playerStats;
     const bossReward = this.gameManager.upgradeSource === 'boss';
     const bossChoices = bossReward ? this.upgradeSystem.getBossChoices(stats, chestTreasure) : [];
@@ -1218,7 +1273,7 @@ export class GameScene extends Phaser.Scene {
     if (!this.practiceRun && chestTreasure && choices.some(choice => choice.id === chestTreasure)) {
       marketProgress.discoverTreasure(chestTreasure);
     }
-    const grewTo = this.gameManager.consumeCompanionGrowth();
+    const grewTo = source === 'level' ? this.gameManager.consumeCompanionGrowth() : undefined;
     const growth = grewTo === AWAKENING_RANK ? 'awakened at' : grewTo === MAX_COMPANION_RANK ? 'ascended at' : 'grew to';
     const note = grewTo
       ? `${COMPANION_NAMES[stats.companionId]} ${growth} rank ${grewTo}/${MAX_COMPANION_RANK} — ${describeCompanionRank(stats.companionId, grewTo, stats)}.`
@@ -1226,17 +1281,15 @@ export class GameScene extends Phaser.Scene {
     this.uiManager.showLevelUp(
       choices,
       (choice) => {
-        audioSystem.play(isAbility(choice.id) && choice.rank === AWAKENING_RANK ? 'awakening' : 'upgrade-pick');
-        if (isBossAbility(choice.id)) this.upgradeSystem.applyBossUpgrade(choice, this.gameManager);
-        else this.upgradeSystem.applyUpgrade(choice, this.gameManager.playerStats);
-        this.abilities.sync(this.player.position, this.gameManager.wardStatus, this.gameManager.wardLeaves);
+        this.applyUpgrade(choice);
         this.levelUpDisplayed = false;
         this.gameManager.resumeAfterUpgrade();
-        this.events.emit('presentation:level', this.player.position);
       },
       source,
       note,
       {
+        pickNumber: this.gameManager.pickNumber,
+        pickCount: this.gameManager.pickCount,
         rerollsRemaining: useBossChoices ? 0 : this.gameManager.rerollsRemaining,
         onReroll: useBossChoices
           ? undefined

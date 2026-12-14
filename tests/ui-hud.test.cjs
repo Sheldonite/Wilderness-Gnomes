@@ -518,6 +518,24 @@ test('UIManager constructor and update stay backward-compatible without options 
   }
 });
 
+test('XP label only appends a count when a reward is queued', () => {
+  const dom = setupDom();
+  try {
+    const game = new GameManager();
+    const ui = new UIManager(game, () => {}, CHARACTER, 'p.png', 'c.png');
+    const snapshot = { ...game.getHudSnapshot(), xp: 30, xpToNextLevel: 100 };
+    const label = dom.uiRoot.querySelector('.xp-value');
+    for (const pendingUpgrades of [undefined, 2, 1, 0]) {
+      ui.update({ ...snapshot, pendingUpgrades });
+      assert.equal(label.textContent, '30 / 100 XP' + (pendingUpgrades ? ` · ${pendingUpgrades} queued` : ''));
+      assert.equal(dom.uiRoot.querySelector('.xp-track').getAttribute('aria-valuenow'), '30');
+    }
+    ui.destroy();
+  } finally {
+    dom.teardown();
+  }
+});
+
 test('in-run gold HUD updates the total and current run independently', () => {
   const dom = setupDom();
   try {
@@ -826,6 +844,118 @@ test('showLevelUp accepts clicks for selecting, rerolling and skipping upgrades'
     assert.equal(dom.uiRoot.querySelector('.storybook-overlay'), null);
     assert.equal(dom.uiRoot.querySelector('.upgrade-receipt').hidden, false);
 
+    ui.destroy();
+  } finally {
+    dom.teardown();
+  }
+});
+
+test('a level batch keeps one dialog, refreshes choices, and accepts one action per pick', () => {
+  const dom = setupDom();
+  try {
+    const game = new GameManager();
+    const upgrades = new UpgradeSystem();
+    const stats = game.playerStats;
+    const ui = new UIManager(game, () => {}, CHARACTER, 'p.png', 'c.png');
+    const pause = dom.uiRoot.querySelector('.pause-button');
+    pause.focus();
+    let picked = 0, skipped = 0, rerolls = 0;
+    const offers = () => upgrades.getAvailable(stats).filter(choice => choice.id === 'firefly-orbit');
+    const render = pickNumber => ui.showLevelUp(offers(), choice => {
+      upgrades.applyUpgrade(choice, stats);
+      picked++;
+    }, 'level', pickNumber === 1 ? 'Mystery grew' : undefined, {
+      pickNumber, pickCount: 3, rerollsRemaining: 1,
+      onSkip: () => { skipped++; },
+      onReroll: () => { rerolls++; return offers(); }
+    });
+    const clickAt = (button, timeStamp, detail = 1) =>
+      button.dispatchEvent({ type: 'click', detail, isTrusted: true, timeStamp, clientX: 120, clientY: 80 });
+    render(1);
+    const overlay = dom.uiRoot.querySelector('.storybook-overlay');
+    const panel = overlay.querySelector('.upgrade-panel');
+    const receipt = dom.uiRoot.querySelector('.upgrade-receipt');
+    assert.equal(panel.querySelector('h2').textContent, 'Level up ×3');
+    assert.equal(panel.querySelector('.panel-intro').textContent, 'Pick 1 of 3');
+    assert.match(panel.querySelector('.companion-growth').textContent, /Mystery grew/);
+    const oldCard = panel.querySelector('.upgrade-card');
+    const oldSkip = panel.querySelector('.skip-button');
+    const oldReroll = panel.querySelector('.reroll-button');
+    clickAt(oldCard, 1000);
+    oldCard.click();
+    oldSkip.click();
+    assert.equal(picked, 1);
+    assert.equal(skipped, 0);
+    assert.equal(receipt.hidden, true);
+    assert.equal(dom.uiRoot.querySelector('.storybook-overlay'), overlay);
+    render(2);
+    assert.equal(dom.uiRoot.querySelector('.upgrade-panel'), panel);
+    assert.equal(panel.querySelector('.panel-intro').textContent, 'Pick 2 of 3');
+    assert.equal(panel.querySelector('.companion-growth'), null);
+    assert.equal(panel.querySelector('.upgrade-rank-value').textContent, '2/10');
+    assert.equal(panel.querySelectorAll('.levelup-actions').length, 1);
+    oldCard.click();
+    oldReroll.click();
+    oldSkip.click();
+    clickAt(panel.querySelector('.upgrade-card'), 1100); // same position, new card
+    clickAt(panel.querySelector('.upgrade-card'), 1400, 2);
+    assert.deepEqual([picked, skipped, rerolls], [1, 0, 0]);
+    panel.querySelector('.reroll-button').click();
+    assert.equal(rerolls, 1);
+    clickAt(panel.querySelector('.skip-button'), 1600);
+    assert.equal(skipped, 1);
+    assert.equal(receipt.hidden, true);
+    render(3);
+    assert.equal(dom.uiRoot.querySelector('.upgrade-panel'), panel);
+    assert.equal(panel.querySelector('.panel-intro').textContent, 'Pick 3 of 3');
+    clickAt(panel.querySelector('.upgrade-card'), 2000);
+    assert.equal(stats.abilityRanks['firefly-orbit'], 2);
+    assert.equal(dom.uiRoot.querySelector('.storybook-overlay'), null);
+    assert.equal(global.document.activeElement, pause);
+    assert.equal(receipt.hidden, false);
+    assert.match(receipt.textContent, /Firefly Orbit.*Rank 2\/10/);
+    ui.destroy();
+  } finally {
+    dom.teardown();
+  }
+});
+
+test('instant chest receipts preserve each applied rank and stat without stopping the run', () => {
+  const dom = setupDom({ coarse: true });
+  try {
+    const game = new GameManager();
+    const stats = game.playerStats;
+    const upgrades = new UpgradeSystem();
+    const ui = new UIManager(game, () => {}, CHARACTER, 'p.png', 'c.png');
+    const receipt = dom.uiRoot.querySelector('.upgrade-receipt');
+    const grant = id => {
+      const choice = upgrades.getAvailable(stats).find(option => option.id === id);
+      upgrades.applyUpgrade(choice, stats);
+      ui.showChestUpgrade(choice);
+    };
+    const updateAt = ms => { game.elapsedMs = ms; ui.update(game.getHudSnapshot()); };
+    stats.level = 10;
+    stats.abilityRanks['bramble-snare'] = 3;
+    grant('bramble-snare');
+    grant('bramble-snare');
+    grant('fire-rate');
+    assert.equal(game.state, 'Playing');
+    assert.equal(dom.uiRoot.querySelector('.storybook-overlay'), null);
+    assert.equal(dom.uiRoot.querySelector('.touch-controls').hidden, false);
+    assert.equal(receipt.hidden, false);
+    assert.ok(receipt.classList.contains('is-chest'));
+    assert.match(receipt.textContent, /Bramble Snare · Rank 3 → 4/);
+    updateAt(2499);
+    assert.doesNotMatch(receipt.textContent, /Thornwall/);
+    updateAt(2500);
+    assert.match(receipt.textContent, /Awakened · Thornwall.*Bramble Snare · Rank 4 → 5.*block shots/s);
+    updateAt(5000);
+    assert.match(receipt.textContent, /Quicker Hex.*0\.72s between shots/);
+    updateAt(7500);
+    assert.equal(receipt.hidden, true);
+    stats.abilityRanks['acorn-shower'] = 9;
+    grant('acorn-shower');
+    assert.match(receipt.textContent, /Ascended · Worldtree Fall.*Rank 9 → 10/);
     ui.destroy();
   } finally {
     dom.teardown();

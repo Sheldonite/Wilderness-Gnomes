@@ -143,7 +143,7 @@ export class CollisionSystem {
       }
 
       orb.collect();
-      if (gameManager.addXp(orb.value)) {
+      if (gameManager.addXp(orb.value, true)) {
         break;
       }
     }

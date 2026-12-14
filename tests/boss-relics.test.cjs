@@ -8,6 +8,7 @@ const { UpgradeSystem } = require('../artifacts/ability-tests/game/systems/Upgra
 const { upgradePreview, ownedUpgrades } = require('../artifacts/ability-tests/game/core/UpgradeProgress.js');
 const { CombatResolver } = require('../artifacts/ability-tests/game/core/CombatResolver.js');
 const { BOSS_ABILITY_IDS, bossPower } = require('../artifacts/ability-tests/game/config/bossAbilities.js');
+const { BALANCE } = require('../artifacts/ability-tests/game/config/balance.js');
 const player = { x: 1000, y: 1000 };
 const ground = { blocked: () => false, clear: () => true };
 let enemyId = 0;
@@ -26,9 +27,15 @@ test('XP and queued level-ups advance while the Oven is alive', () => {
   assert.equal(schedule.startDue(game.elapsedMs)?.id, 'oven');
 
   assert.equal(game.addXp(xpThreshold(10) + xpThreshold(11) + 8), true);
-  assert.equal(game.level, 11);
+  assert.equal(game.level, 12);
+  assert.equal(game.playerStats.level, 12);
+  assert.equal(game.pickNumber, 1);
+  assert.equal(game.pickCount, 2);
+  assert.equal(game.state, 'LevelUpPaused');
   game.resumeAfterUpgrade();
   assert.equal(game.level, 12);
+  assert.equal(game.pickNumber, 2);
+  assert.equal(game.state, 'LevelUpPaused');
   game.resumeAfterUpgrade();
   assert.equal(game.state, 'Playing');
   assert.equal(game.xp, 8);
@@ -67,13 +74,17 @@ test('boss chest offers exactly the three exclusive powers; ordinary rewards can
   const offers = upgrades.getBossChoices(game.playerStats);
   assert.deepEqual(offers.map(offer => offer.id), BOSS_ABILITY_IDS);
   for (const source of ['level', 'chest']) {
-    game.upgradeSource = source;
+    const ordinary = new GameManager();
+    if (source === 'level') ordinary.addXp(xpThreshold(1));
+    else ordinary.openChestUpgrade('chest', 'pocket-scarecrow');
+    assert.equal(ordinary.state, 'LevelUpPaused');
+    assert.equal(ordinary.upgradeSource, source);
     for (const offer of offers) {
-      upgrades.applyUpgrade(offer, game.playerStats);
-      assert.equal(upgrades.applyBossUpgrade(offer, game), false);
+      upgrades.applyUpgrade(offer, ordinary.playerStats);
+      assert.equal(upgrades.applyBossUpgrade(offer, ordinary), false);
     }
+    assert.ok(BOSS_ABILITY_IDS.every(id => ordinary.playerStats.bossAbilityRanks[id] === 0));
   }
-  assert.ok(BOSS_ABILITY_IDS.every(id => game.playerStats.bossAbilityRanks[id] === 0));
   drops.addBoss(player); assert.ok(drops.collectNearby(player, game));
   assert.equal(game.upgradeSource, 'boss'); assert.equal(game.level, 1);
   assert.equal(upgrades.applyBossUpgrade(offers[0], game), true);
@@ -86,7 +97,18 @@ test('boss chest offers exactly the three exclusive powers; ordinary rewards can
     assert.ok(upgrades.getChoices(game.playerStats).every(offer => !BOSS_ABILITY_IDS.includes(offer.id)));
   }
   assert.ok(!upgrades.getAvailable(game.playerStats).some(offer => BOSS_ABILITY_IDS.includes(offer.id)));
-  drops.addBoss(player); drops.collectNearby(player, game);
+  const second = drops.addBoss(player);
+  assert.equal(drops.collectNearby(player, game), second);
+  assert.equal(game.state, 'Playing');
+  assert.equal(game.pendingUpgrades, 1);
+  assert.equal(game.bossUpgradeAvailable, false);
+  game.update(9999);
+  assert.equal(game.state, 'Playing');
+  game.update(1);
+  assert.equal(game.state, 'LevelUpPaused');
+  assert.equal(game.upgradeSource, 'boss');
+  assert.equal(game.bossUpgradeAvailable, true);
+  assert.equal(game.pendingUpgrades, 0);
   const next = upgrades.getBossChoices(game.playerStats)[0];
   const preview = upgradePreview(next, game.playerStats);
   assert.equal(preview.current, 1); assert.equal(preview.next, 2); assert.equal(preview.maxRank, 3);
@@ -101,10 +123,11 @@ test('boss powers cap at rank three, with stronger descriptions and no repeat of
   const game = new GameManager(), upgrades = new UpgradeSystem();
   for (const id of BOSS_ABILITY_IDS) {
     for (let rank = 1; rank <= 3; rank++) {
-      game.openChestUpgrade('boss');
+      assert.equal(game.openChestUpgrade('boss'), true);
       const offer = upgrades.getBossChoices(game.playerStats).find(offer => offer.id === id);
       assert.equal(offer.rank, rank); assert.match(offer.description, /Only boss chests/);
       assert.equal(upgrades.applyBossUpgrade(offer, game), true); game.resumeAfterUpgrade();
+      game.update(BALANCE.leveling.milestoneGapMs);
     }
     assert.ok(!upgrades.getBossChoices(game.playerStats).some(offer => offer.id === id));
   }

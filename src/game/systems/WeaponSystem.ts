@@ -24,6 +24,10 @@ export class WeaponSystem {
     return fired;
   }
 
+  readyVolley(): void {
+    this.cooldownRemainingMs = 0;
+  }
+
   onDash(stats: PlayerStats): void {
     if (stats.weaponId === 'sword' && stats.upgradeCounts.riposte) this.riposteReady = true;
   }

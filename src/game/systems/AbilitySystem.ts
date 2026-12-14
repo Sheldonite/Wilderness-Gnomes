@@ -3,7 +3,7 @@ import { LOOK, reducedMotion } from '../config/presentation';
 import { ABILITIES } from '../config/abilities';
 import { AbilitySimulation, type AbilityEvent } from '../core/AbilitySimulation';
 import type { DealDamage } from '../core/CombatResolver';
-import type { PlayerStats, Vector2Like } from '../core/types';
+import type { AbilityId, PlayerStats, Vector2Like } from '../core/types';
 import type { GameManager } from '../core/GameManager';
 import type { EnemyController } from '../entities/EnemyController';
 import type { XPOrb } from '../entities/XPOrb';
@@ -34,6 +34,10 @@ export class AbilitySystem {
   sync(position: Vector2Like, ward: GameManager['wardStatus'], leaves = 0): void {
     this.simulation.sync(position);
     this.draw(position, ward, leaves);
+  }
+
+  awaken(id: AbilityId): void {
+    this.simulation.awaken(id);
   }
 
   update(deltaMs: number, position: Vector2Like, enemies: EnemyController[], orbs: XPOrb[], damage: DealDamage): void {

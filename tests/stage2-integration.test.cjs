@@ -266,7 +266,7 @@ test('scheduled boss fights play their own music and award qualifying Legendary 
   scene.runEvents = { announce() {} };
   const drops = [];
   scene.chestSystem = {
-    dropChest(_position, _carrier, treasure) { drops.push({ kind: 'chest', treasure }); },
+    dropChest(_position, _carrier, treasure, bossReward) { drops.push({ kind: 'chest', treasure, bossReward }); },
     dropBoss(_position, treasure) { drops.push({ kind: 'boss', treasure }); }
   };
   let hasRelicChoices = true;
@@ -304,7 +304,8 @@ test('scheduled boss fights play their own music and award qualifying Legendary 
     scene.killEnemy(boss);
     assert.deepEqual(requests.at(-1), ['woods']);
     if (id === 'stag') assert.deepEqual(drops.at(-1), { kind: 'boss', treasure: 'borrowed-herd-banner' });
-    if (id === 'buzzard') assert.deepEqual(drops.at(-1), { kind: 'chest', treasure: 'autumn-hourglass' });
+    if (id === 'buzzard') assert.deepEqual(drops.at(-1), { kind: 'chest', treasure: 'autumn-hourglass', bossReward: true });
+    if (id === 'chief') assert.equal(drops.at(-1).bossReward, true);
     if (id === 'oven') assert.equal(drops.at(-1).treasure, undefined);
     if (id === 'king') {
       assert.equal(scene.gameManager.victorious, true);
@@ -352,8 +353,7 @@ test('the run presents one chest menu, preserves its treasure on reroll, and app
     }
   };
 
-  assert.equal(game.openChestUpgrade('chest'), true);
-  scene.foundTreasure = 'honeycomb-jar';
+  assert.equal(game.openChestUpgrade('chest', 'honeycomb-jar'), true);
   scene.showLevelUpOnce();
   const normal = menus.at(-1);
   assert.equal(normal.source, 'chest');
@@ -368,8 +368,9 @@ test('the run presents one chest menu, preserves its treasure on reroll, and app
   assert.equal(game.state, 'Playing');
   assert.equal(menus.length, 1);
 
-  assert.equal(game.openChestUpgrade('boss'), true);
-  scene.foundTreasure = 'autumn-hourglass';
+  assert.equal(game.openChestUpgrade('boss', 'autumn-hourglass'), false);
+  game.update(6000);
+  assert.equal(game.state, 'LevelUpPaused');
   scene.showLevelUpOnce();
   const boss = menus.at(-1);
   assert.equal(boss.source, 'boss');
@@ -381,6 +382,7 @@ test('the run presents one chest menu, preserves its treasure on reroll, and app
   assert.equal(menus.length, 2);
 
   game.addXp(game.xpToNextLevel);
+  game.update(10000);
   scene.showLevelUpOnce();
   const level = menus.at(-1);
   assert.equal(level.source, 'level');
@@ -514,13 +516,16 @@ test('Stage 2 weapon shots, chests, and rare rocks emit audio:play SFX events', 
   chestSystem.drops = new ChestDrops(nav, () => chestRolls.shift());
   const gmChest = new GameManager('spell', undefined, 'wizard');
   chestSystem.dropChest({ x: 500, y: 500 }, 'elite');
-  assert.equal(chestSystem.update(16, { x: 500, y: 500 }, gmChest), true);
+  const collected = chestSystem.update(16, { x: 500, y: 500 }, gmChest);
+  assert.ok(collected);
   assert.ok(emittedEvents.some(e => e.event === 'audio:play' && e.args[0] === 'chest'));
   assert.equal(gmChest.upgradeSource, 'chest');
-  assert.equal(getTreasure(chestSystem.consumeTreasure()).rarity, 'rare');
-  assert.deepEqual({ ...chestSystem.consumeCollectedEliteChest() }, { x: 500, y: 500 });
-  assert.equal(chestSystem.consumeTreasure(), undefined);
-  assert.equal(chestSystem.consumeCollectedEliteChest(), undefined);
+  assert.equal(getTreasure(collected.treasure).rarity, 'rare');
+  assert.equal(gmChest.upgradeTreasure, collected.treasure);
+  assert.equal(collected.carrier, 'elite');
+  assert.deepEqual({ ...collected.position }, { x: 500, y: 500 });
+  gmChest.resumeAfterUpgrade();
+  assert.equal(chestSystem.update(16, { x: 500, y: 500 }, gmChest), undefined);
 
   // RareRockSystem emits 'rock' on pickup
   emittedEvents.length = 0;

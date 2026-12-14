@@ -1,4 +1,4 @@
-import { ABILITIES, awakeningTier } from '../config/abilities';
+import { ABILITIES, ASCENSION_RANK, AWAKENING_RANK, awakeningTier } from '../config/abilities';
 import { BALANCE } from '../config/balance';
 import type { AbilityId, PlayerStats, Vector2Like } from './types';
 import type { CombatTarget, DealDamage } from './CombatResolver';
@@ -95,6 +95,14 @@ export class AbilitySimulation {
   /** Thornwall: whether a point lies inside an awakened bramble ring. */
   insideThornwall(point: Vector2Like): boolean {
     return this.tier('bramble-snare') >= 0 && this.brambles.some(p => distanceSq(point, p) <= p.radius ** 2);
+  }
+
+  /** After sync, waive this milestone's wait. Normal targeting and movement rules still apply. */
+  awaken(id: AbilityId): void {
+    const rank = this.ranks[id];
+    if (rank !== AWAKENING_RANK && rank !== ASCENSION_RANK) return;
+    if (this.due.has(id)) this.due.set(id, this.elapsedMs);
+    if (id === 'firefly-orbit') this.fireflyHits.clear();
   }
 
   sync(position: Vector2Like): void {
