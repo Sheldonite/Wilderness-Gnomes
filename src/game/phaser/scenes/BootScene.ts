@@ -2,7 +2,8 @@ import Phaser from 'phaser';
 import { preloadSheldon, createSheldonAnimations, SHELDON_REFERENCE_TEXTURE } from '../../config/sheldonSprite';
 import ronSpriteSheetUrl from '../../../assets/sprites/ron/ron-atlas.png';
 import tobiasSheetUrl from '../../../assets/sprites/tobias-tuna-sheet.png';
-import marketSquareUrl from '../../../assets/storybook/newnan-market-square.png';
+import marketSquareUrl from '../../../assets/storybook/court-square.png';
+import woodturnerUrl from '../../../assets/storybook/vince-lathe.png';
 import { RON_FRAME_WIDTH, RON_FRAME_HEIGHT, RON_REFERENCE_TEXTURE, RON_SPRITE_KEY, createRonAnimations } from '../../config/ronSprite';
 import { TOBIAS_FRAME_SIZE, TOBIAS_SPRITE_KEY, createTobiasAnimations } from '../../config/tobiasSprite';
 import { OVEN_TEXTURE, ovenSourceUrl, createOvenFrames } from '../../config/ovenSprite';
@@ -95,8 +96,9 @@ export class BootScene extends Phaser.Scene {
     const { target } = this.request;
     if (!this.charactersReady) this.preloadCharacters();
     if (target !== 'MarketScene' && !this.woodlandReady) this.preloadWoodland();
-    if (target === 'MarketScene' && !this.textures.exists(MARKET_TEXTURE)) {
-      this.load.image(MARKET_TEXTURE, marketSquareUrl);
+    if (target === 'MarketScene') {
+      if (!this.textures.exists(MARKET_TEXTURE)) this.load.image(MARKET_TEXTURE, marketSquareUrl);
+      if (!this.textures.exists('vince-lathe')) this.load.image('vince-lathe', woodturnerUrl);
     }
     if (import.meta.env.DEV && target === 'StartScene') {
       this.load.image(RON_REFERENCE_TEXTURE, '/src/assets/sprites/ron/reference.png');

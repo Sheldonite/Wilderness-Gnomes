@@ -1,0 +1,273 @@
+/* The shop parchment may be much narrower than the viewport. Size the
+   displays against the space left inside the page, including its scroll bar. */
+:is(.clock-tale, .kitchen-menu, .lathe, .club-pass) {
+  container-type: inline-size;
+  clear: both;
+  font: 13px/1.4 "Segoe UI", sans-serif;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+:is(.clock-tale, .square-ware, .club-pass) :is(h3, p, ol) { margin: 0; }
+:is(.clock-tale, .square-ware, .club-pass) ol { list-style: none; padding: 0; }
+:is(.square-ware, .club-pass) h3 { font: bold 20px/1.13 var(--display); }
+:is(.clock-tale, .square-ware, .club-pass) .newnan-art {
+  display: block;
+  filter: drop-shadow(0 3px 1.5px #31160132);
+}
+
+.square-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 12px;
+  min-height: 37px;
+  border: 1px solid #2e2817;
+  border-radius: 5px;
+  background: linear-gradient(#476648, #26402d);
+  box-shadow: inset 0 0 0 1px #f5d89765, 0 2px 0 #3a2518;
+  color: var(--cream);
+  font: bold 15px/1.15 var(--display);
+  text-shadow: 0 1px 1px #291506;
+}
+
+.square-action svg { width: 17px; height: 17px; color: #ffda71; }
+.square-action.secondary {
+  color: #264b47;
+  background: #fff8dd;
+  border-color: #446556;
+  box-shadow: 0 2px 0 #3d594b;
+  text-shadow: none;
+}
+.square-action:disabled {
+  background: #e1d5bd;
+  border-color: #947c5b;
+  color: #605039;
+  text-shadow: none;
+  cursor: default;
+  box-shadow: inset 0 1px 3px #54391226;
+}
+.square-action:disabled svg { color: #865913; }
+.square-action:enabled:hover { filter: brightness(1.16); }
+.square-action:enabled:active { box-shadow: inset 0 2px 3px #29150650; }
+.market-shop :is(.square-action, .square-ware, .clock-tale button, .club-pass li):focus-visible {
+  outline: 2px solid #155b62;
+  outline-offset: 2px;
+}
+
+/* Nell's notebook */
+.clock-tale {
+  border-block: 3px double #8e5a3480;
+  padding: 13px 0 2px;
+}
+.clock-tale > p {
+  margin: 0 auto 8px;
+  font: 16px/1.45 var(--body);
+  color: #492b16;
+}
+.clock-tale > p::first-letter {
+  float: left;
+  margin: 2px 5px 0 0;
+  font: bold 43px/.95 var(--display);
+  color: #923e28;
+}
+.clock-tale > small { display: block; color: #704323; font-size: 12px; }
+.clock-tale ol { margin-top: 12px; }
+.clock-tale li { border-top: 1px dotted #89552f9e; }
+.clock-tale button[data-destination]:not(.square-action) {
+  display: grid;
+  grid-template-columns: clamp(36px, 9cqi, 50px) minmax(0, 1fr) 26px;
+  align-items: center;
+  width: 100%;
+  gap: clamp(8px, 2cqi, 18px);
+  border: 0;
+  padding: 7px 1.5%;
+  text-align: left;
+  color: #593b20;
+  background: linear-gradient(90deg, #fff7d35c, transparent);
+}
+.clock-tale li .newnan-art { width: 100%; height: auto; }
+.clock-tale li b { display: block; font: bold 18px/1.2 var(--display); color: #653420; }
+.clock-tale li strong {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: #76512a;
+  color: var(--cream);
+  box-shadow: inset 0 0 0 2px #f4c36880;
+}
+.clock-tale li strong svg { width: 16px; height: 16px; }
+.clock-tale li .done strong { background: #365834; }
+.clock-tale li .done b { color: #355126; }
+.clock-tale li button[data-destination]:hover { background: #fff8da99; }
+
+.square-ware { display: flex; min-width: 0; flex-direction: column; }
+.square-ware p { margin-top: 4px; color: #5e422d; line-height: 1.32; }
+.ware-heading { display: flex; gap: 12px; align-items: center; }
+.ware-heading .newnan-art {
+  flex: none;
+  width: clamp(54px, 12cqi, 78px);
+  height: auto;
+}
+/* Bea's menu, set on gingham */
+.kitchen-menu {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 2px;
+  border: 1px solid #a85c43;
+  padding: 11px;
+  background:
+    repeating-linear-gradient(90deg, #ac34216b 0 8px, transparent 8px 16px),
+    repeating-linear-gradient(0deg, #ac34216b 0 8px, transparent 8px 16px),
+    #fff3da;
+}
+.kitchen-menu .square-ware {
+  display: grid;
+  grid-template-columns: clamp(65px, 14cqi, 112px) 1fr;
+  grid-template-rows: 1fr auto auto;
+  gap: 8px 15px;
+  align-items: center;
+  padding: 18px;
+  background: radial-gradient(ellipse at top, #fffbed, #fbeaca);
+  outline: 1px solid #ab402f50;
+  outline-offset: -6px;
+}
+.kitchen-menu .ware-heading { display: contents; }
+.kitchen-menu .newnan-art { width: 100%; grid-row: 1 / -1; }
+.kitchen-menu h3 { color: #822f22; font-size: 22px; }
+.kitchen-menu b { color: #295636; }
+.kitchen-menu .square-action { background: linear-gradient(#ad4e35, #802f22); }
+.kitchen-menu .square-action:disabled { background: #e9d8b8; }
+.kitchen-menu strong { display: block; color: #77542e; }
+.kitchen-menu .worn { background: #f5f2ce; outline: 2px solid #64804d; }
+.kitchen-menu .worn strong { color: #2b5730; font-size: 14px; }
+
+/* Kit's embroidered patch collection on a canvas field jacket */
+.club-pass {
+  padding: 16px;
+  border: 2px solid #2e381f;
+  border-radius: 7px;
+  outline: 1px dashed #e8c478a1;
+  outline-offset: -6px;
+  background:
+    repeating-linear-gradient(35deg, #dccf9107 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at 45% 0%, #415d43, #203b33 75%);
+  box-shadow: inset 0 0 10px #12211899, 0 2px 4px #3a190e4d;
+  color: #fff2ce;
+}
+.pass-title, .pass-xp {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+}
+.pass-title strong { color: #ffdb85; font: bold 21px/1.15 var(--display); }
+.pass-title span { font-style: italic; }
+.pass-xp { margin: 9px 0 5px; }
+.pass-xp b { font-size: 15px; }
+.pass-meter {
+  height: 12px;
+  padding: 2px;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  background: #102722;
+  box-shadow: 0 1px 0 #ebce8b7a, inset 0 1px 3px #0a180e;
+}
+.pass-meter i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(#ffde76, #e49735);
+}
+.club-pass > p { font-size: 12px; line-height: 1.48; color: #f3e9cd; }
+.club-pass ol {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 12px;
+}
+.club-pass li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px;
+  text-align: center;
+  border-radius: 5px;
+  background: #13291fd1;
+  box-shadow: inset 0 1px 6px #0518116b, 0 1px 0 #dde59845;
+}
+.club-pass .newnan-art { width: clamp(54px, 9cqi, 72px); height: auto; }
+.club-pass .locked .newnan-art { filter: sepia(.32) saturate(.55); }
+.club-pass li small {
+  display: block;
+  margin-block: 4px;
+  color: #eacc87;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .07em;
+}
+.club-pass li h3 { font-size: 18px; }
+.club-pass li p { margin: 4px 0 7px; color: #e4e3ca; font-size: 12px; line-height: 1.25; }
+.club-pass li > strong { margin-top: auto; font-size: 12px; color: #ffdb85; text-wrap: balance; }
+.club-pass li > b {
+  width: 100%;
+  margin-top: 7px;
+  padding-top: 5px;
+  border-top: 1px dashed #f7d88750;
+  font-size: 12px;
+}
+.club-pass .ready {
+  color: #392d15;
+  background: linear-gradient(#fff4c9, #f5d584);
+  box-shadow: inset 0 0 0 2px #cc8834, 0 1px 5px #101908;
+}
+.club-pass .ready :is(p, small) { color: #61411b; }
+.club-pass .ready strong { color: #2d4b1e; }
+.club-pass .square-action { margin-top: 6px; width: 100%; min-height: 32px; padding: 5px; }
+.club-pass .claimed { box-shadow: inset 0 0 0 1px #e8ba57a6; background: #17392f; }
+.club-pass .claimed b { color: #d4ee8f; }
+.market-shop .club-pass li:focus-visible { outline-color: #ffecaf; }
+
+@media (min-width: 900px) and (max-height: 835px) {
+  .market-shop-overlay .shop-club { padding-block: 20px 17px }
+  .shop-club .square-heading { margin-bottom: 9px }
+  .shop-club .square-heading h2 { font-size: 27px }
+  .shop-club .square-heading .newnan-art { width: 58px; height: 58px }
+  .club-pass { padding: 13px }
+  .club-pass ol { margin-top: 7px; gap: 6px }
+  .club-pass .newnan-art { width: 50px }
+  .club-pass li { padding: 7px }
+  .club-pass li small { margin-block: 2px }
+  .club-pass li p { margin: 3px 0 4px }
+  .pass-xp { margin: 4px 0 }
+  .club-pass > p { line-height: 1.35 }
+}
+
+@container (max-width: 615px) {
+  .club-pass ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container (max-width: 455px) {
+  .clock-tale > p { font-size: 15px; }
+  .clock-tale li b { font-size: 16px; }
+}
+
+@container (max-width: 325px) {
+  .club-pass ol { grid-template-columns: 1fr; }
+  .club-pass li {
+    display: grid;
+    grid-template-columns: 52px 1fr;
+    align-items: center;
+    gap: 3px 9px;
+    text-align: left;
+  }
+  .club-pass li > :is(strong, b, button) { grid-column: 1 / -1; text-align: center; }
+  .kitchen-menu .square-ware { gap: 7px 9px; padding: 14px; }
+  .kitchen-menu .newnan-art { grid-row: 1; }
+  .kitchen-menu .square-ware > :is(b, strong, button) { grid-column: 1 / -1; text-align: center; }
+  .kitchen-menu h3 { font-size: 18px; }
+}

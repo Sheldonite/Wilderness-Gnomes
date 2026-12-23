@@ -3,6 +3,12 @@ import { isBossAbility } from '../config/bossAbilities';
 import { displayDamage } from '../config/combatDisplay';
 import { ownedUpgrades, upgradeRank, upgradeName, upgradeBenefit, upgradePreview, upgradeSummary, upgradeChanges, isAbility, isRanked, upgradeMaxRank } from '../core/UpgradeProgress';
 import type { GameManager } from '../core/GameManager';
+import { activeTownItems, claimableBadges, type MarketProfile } from '../core/MarketProgress';
+import { newnanArt } from './newnanArt';
+import { ornamentArt } from './ornamentArt';
+import { garmentArt } from './garmentArt';
+import { achievements } from '../core/Achievements';
+import { BADGES } from '../config/newnan';
 import type { HudSnapshot, UpgradeDefinition, UpgradeId, UpgradeSource } from '../core/types';
 import type { PlayerCharacterDefinition } from '../config/playerCharacters';
 import { getTreasure, TREASURE_EFFECTS, type TreasureRarity } from '../config/treasures';
@@ -14,12 +20,22 @@ import { COMPANION_NAMES, MAX_COMPANION_RANK, describeCompanionRank, levelForCom
 import { createAudioSettings, type AudioSettingsController } from './AudioSettings';
 
 export interface HudUiOptions {
+  initialProfile?: MarketProfile;
   audioSettings?: AudioSettingsController;
   onToggleMute?: () => boolean;
   onToggleAimMode?: () => boolean;
   onDash?: () => void;
   initialMuted?: boolean;
   initialManualAim?: boolean;
+}
+
+interface MarketRunSummary {
+  earned: number;
+  balance: number;
+  saved: boolean;
+  clubXpEarned: number;
+  profile: MarketProfile;
+  onVisit: () => void;
 }
 
 export interface LevelUpActions {
@@ -357,7 +373,7 @@ export class UIManager {
     this.healthFill.style.transform = `scaleX(${Math.max(0, Math.min(1, snapshot.health / snapshot.maxHealth))})`;
     this.xpFill.style.transform = `scaleX(${Math.max(0, Math.min(1, snapshot.xp / snapshot.xpToNextLevel))})`;
     const displayedHealth = Math.min(Math.ceil(snapshot.health), snapshot.maxHealth);
-    this.healthValue.textContent = `${displayedHealth} / ${snapshot.maxHealth}`;
+    this.healthValue.textContent = `${Number(displayedHealth.toFixed(3))} / ${Number(snapshot.maxHealth.toFixed(3))}`;
     const queued = snapshot.pendingUpgrades ?? 0;
     this.xpValue.textContent = `${snapshot.xp} / ${snapshot.xpToNextLevel} XP${queued > 0 ? ` · ${queued} queued` : ''}`;
     this.level.textContent = String(snapshot.level); this.level.setAttribute('aria-label', `Level ${snapshot.level}`);
@@ -412,6 +428,14 @@ export class UIManager {
     const companionCooldownSeconds = BALANCE.companion[`${companionId}CooldownMs`] / 1000;
     const companionEffects = describeCompanionRank(companionId, companionRank, stats);
     list.insertAdjacentHTML('beforeend', `<p class="companion-journal">${icon('paw')} ${COMPANION_NAMES[companionId]} · Rank ${companionRank}/${MAX_COMPANION_RANK} · ${companionEffects} · ${companionCooldownSeconds}s ${companionId === 'frankie' ? 'cooldown per bird' : 'cooldown'}</p>`);
+    const town = this.options?.initialProfile?.newnan;
+    const active = activeTownItems(town);
+    if (active.length) list.insertAdjacentHTML('beforeend', `<details class="town-journal">
+      <summary>Market Day · ${active.length} active ${active.length === 1 ? 'bonus' : 'bonuses'}</summary>
+      <ul>${active.map(item => `<li>${'weaponDamage' in item ? ornamentArt(item.id, item.level)
+        : 'level' in item ? garmentArt(item.id, item.level) : newnanArt(item.id)}
+        <span>${item.name}${'level' in item ? ' · Lv.&nbsp;' + item.level : item.id === town?.meal ? ' · This run' : ''}</span><b>${item.effect}</b>
+      </li>`).join('')}</ul></details>`);
     if (this.options?.audioSettings) list.append(createAudioSettings(this.options.audioSettings));
     const owned = ownedUpgrades(stats);
     if (owned.length) list.insertAdjacentHTML('beforeend', `<div class="ability-journal" role="region" tabindex="0" aria-label="Your upgrades">${owned.map(id => {
@@ -644,7 +668,7 @@ export class UIManager {
   showGameOver(
     onRestart: () => void,
     onTitle: () => void,
-    market?: { earned: number; balance: number; saved: boolean; onVisit: () => void },
+    market?: MarketRunSummary,
     breakdown?: DamageBreakdownItem[]
   ): void {
     const snapshot = this.gameManager.getHudSnapshot();
@@ -672,10 +696,31 @@ export class UIManager {
       list.insertAdjacentHTML('beforeend', `<section class="damage-breakdown" aria-label="How you fought"><div class="breakdown-header"><strong class="breakdown-title">HOW YOU FOUGHT</strong><span class="breakdown-total">${Math.round(total).toLocaleString()} total</span></div><ul class="breakdown-list">${rowsHtml}</ul></section>`);
     }
     if (market) {
-      list.insertAdjacentHTML('beforeend', `<div class="run-gold-reward">${icon('gold')}<span><strong>+${market.earned} gold earned</strong><small>${market.balance} gold in your purse${market.saved ? '' : ' · Saved for this session'}</small></span></div><p class="gold-milestones">Level 10: 5 gold · Level 20: 10 gold<br>+1 gold for each level beyond 20</p>`);
+      list.insertAdjacentHTML('beforeend', this.marketRewards(market));
       this.addButton(list, 'Visit Market Day', market.onVisit, true);
     }
     this.addButton(list, 'Wander again', onRestart, true); this.addButton(list, 'Choose a wanderer', onTitle, false); this.focusFirst();
+  }
+
+  private marketRewards(market: MarketRunSummary): string {
+    const { newnan } = market.profile;
+    const ready = claimableBadges(newnan);
+    const next = BADGES.find(badge => badge.xp > newnan.clubXp);
+    const clubNote = ready.length
+      ? ready.length === 1 ? `Claim ${ready[0].name} at the club` : `${ready.length} badges ready to claim`
+      : next ? `${next.xp - newnan.clubXp} XP to ${next.name}` : 'All club badges claimed';
+
+    // Include paintings earned mid-run from pickups as well as those earned at settlement.
+    const before = this.options?.initialProfile;
+    const earned = new Set(before && achievements(before).filter(picture => picture.earned).map(picture => picture.id));
+    const newArt = before ? achievements(market.profile).filter(picture => picture.earned && !earned.has(picture.id)) : [];
+    return `<div class="run-gold-reward market-results">
+      <div>${icon('gold')}<span><strong>+${market.earned} gold</strong><small>${market.balance} gold in your purse</small></span></div>
+      <div>${icon('shield')}<span><strong>+${market.clubXpEarned} club XP</strong><small>${clubNote}</small></span></div>
+      ${newArt.length ? `<p><b>New in Achievement Hall</b> · ${newArt.map(picture => picture.name).join(' · ')}</p>` : ''}
+      ${market.saved ? '' : '<p>Progress saved for this session only.</p>'}
+    </div>
+    <p class="gold-milestones">Level 10 earns 5 gold · Level 20 earns 10 · +1 per level after</p>`;
   }
 
   /** The story is won. Keep wandering to face Siltbeak or take the win home. */

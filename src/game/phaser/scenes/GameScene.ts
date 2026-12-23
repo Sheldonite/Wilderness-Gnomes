@@ -40,7 +40,12 @@ import { BossSchedule, type BossId } from '../../core/BossSchedule';
 import { BOSS_ABILITY_IDS, isBossAbility } from '../../config/bossAbilities';
 import { TOBIAS_SPRITE_KEY } from '../../config/tobiasSprite';
 import { COMPANION_NAMES, describeCompanionRank, MAX_COMPANION_RANK } from '../../config/companions';
-import { MarketProgress, marketProgress, emptyMarketProfile, goldForRun, type RunSettlementResult } from '../../core/MarketProgress';
+import {
+  MarketProgress, marketProgress, emptyMarketProfile, goldForRun, clubXpForRun,
+  type MarketProfile, type RunSettlementResult
+} from '../../core/MarketProgress';
+import { MEALS, wornGarment } from '../../config/newnan';
+import { WornClothing, fittingPortrait } from '../../wardrobe/WornClothing';
 import type { Vector2Like } from '../../core/types';
 import { CollisionSystem } from '../../systems/CollisionSystem';
 import { EnemySpawner } from '../../systems/EnemySpawner';
@@ -119,6 +124,7 @@ export class GameScene extends Phaser.Scene {
   private levelUpDisplayed = false;
   private pausedDisplayed = false;
   private gameOverDisplayed = false;
+  private previewProfile?: MarketProfile;
   private finishedRunSettlement?: RunSettlementResult | null;
   private readonly pendingBossParries: { target: CombatTarget; damage: number }[] = [];
   private readonly handleEscape = () => this.handleEscapePressed();
@@ -163,7 +169,7 @@ export class GameScene extends Phaser.Scene {
     super('GameScene');
   }
 
-  create(data: { characterId?: string; weaponId?: string; skipReview?: boolean }): void {
+  create(data: { characterId?: string; weaponId?: string; skipReview?: boolean; previewProfile?: MarketProfile }): void {
     this.awakeningSlowRemainingMs = 0;
     this.pendingAwakenings.length = 0;
     this.awardedLegendaries.clear();
@@ -196,11 +202,14 @@ export class GameScene extends Phaser.Scene {
     const reviewParams = import.meta.env.DEV && !data.skipReview ? new URLSearchParams(location.search) : undefined;
     const reviewWeapon = reviewParams?.get('weapon');
     const review = reviewParams?.get('review') ?? null;
-    this.practiceRun = review !== null;
-    this.simulateBossSchedule = !this.practiceRun || review === 'boss-rewards';
+    // Practice retries keep an isolated wallet and cannot consume the player's packed meal.
+    this.previewProfile = import.meta.env.DEV ? data.previewProfile : undefined;
+    if (review !== null) this.previewProfile ??= emptyMarketProfile();
+    this.practiceRun = !!this.previewProfile;
+    this.simulateBossSchedule = review === null || review === 'boss-rewards';
     const firstBoss = review === 'boss-rewards' ? 'oven'
       : review === 'oven' || review === 'stag' || review === 'buzzard' || review === 'king' || review === 'siltbeak' ? review : undefined;
-    const activeProfile = this.practiceRun ? emptyMarketProfile() : marketProgress.refresh();
+    const activeProfile = this.previewProfile ?? marketProgress.beginRun();
     this.selectedWeaponId = getWeapon(reviewWeapon ?? data.weaponId ?? activeProfile.equippedWeapon).id;
     this.cosmetic = new CosmeticGlow(this);
     this.gameManager = new GameManager(this.selectedWeaponId, activeProfile, this.selectedCharacter.id, new BossSchedule(firstBoss));
@@ -249,14 +258,17 @@ export class GameScene extends Phaser.Scene {
       frankie: () => this.textures.getBase64(FRANKIE_PORTRAIT_KEY),
       tobias: () => this.textures.getBase64(TOBIAS_SPRITE_KEY, 0)
     }[this.selectedCharacter.companionId]();
+    const outfit = wornGarment(activeProfile.newnan);
     this.uiManager = new UIManager(
       this.gameManager,
       () => this.togglePause(),
       this.selectedCharacter,
-      this.textures.getBase64(this.selectedCharacter.textureKey, 0),
+      outfit ? fittingPortrait(this, this.selectedCharacter, outfit.id, outfit.level)
+        : this.textures.getBase64(this.selectedCharacter.textureKey, 0),
       companionPortrait,
       {
         audioSettings: audioSystem,
+        initialProfile: activeProfile,
         initialMuted: audioSystem.isMuted(),
         initialManualAim: this.isManualAim,
         onToggleMute: () => {
@@ -367,6 +379,7 @@ export class GameScene extends Phaser.Scene {
       WOODLAND_START.y,
       this.scenerySystem.navigation
     );
+    if (outfit) new WornClothing(this, this.player.sprite, this.selectedCharacter).wear(activeProfile.newnan);
 
     this.keys = {
       w: this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.W),
@@ -408,6 +421,8 @@ export class GameScene extends Phaser.Scene {
     this.presentation.update(0);
     this.abilities.sync(this.player.position, this.gameManager.wardStatus, this.gameManager.wardLeaves);
     this.scenerySystem.update(100, [this.player.position]);
+    const meal = MEALS.find(item => item.id === activeProfile.newnan.meal);
+    if (meal) this.spawnFloatingNotice(`${meal.name} · ${meal.effect}`, this.player.position);
   }
 
   private setupReview(review: string): void {
@@ -793,7 +808,7 @@ export class GameScene extends Phaser.Scene {
       snapshot.nextBossRemainingMs = undefined;
       snapshot.nextBossName = undefined;
     }
-    const goldBalance = this.practiceRun ? 0 : marketProgress.goldBalance;
+    const goldBalance = this.previewProfile?.gold ?? marketProgress.goldBalance;
     const runGold = this.finishedRunSettlement?.goldEarned ?? goldForRun(snapshot.level, this.gameManager.bonusGold, goldBalance);
     this.uiManager.update({ ...snapshot, dashCooldownRatio: this.dashCooldownRatio, goldBalance, runGold });
     this.updateTreasureHud();
@@ -855,7 +870,7 @@ export class GameScene extends Phaser.Scene {
       this.reviewPathMs = 0;
     }
     this.player.update(deltaMs, this.readPlayerMoveInput());
-    this.cosmetic.update(deltaMs, this.player.position, this.practiceRun ? null : marketProgress.equippedCosmetics);
+    this.cosmetic.update(deltaMs, this.player.position, this.previewProfile?.equippedCosmetics ?? marketProgress.equippedCosmetics);
     if (this.simulateBossSchedule) this.spawnDueBoss();
     const activeBoss = this.gameManager.bossSchedule.activeBoss;
     const mainBossActive = activeBoss !== undefined && activeBoss !== 'chief';
@@ -1078,6 +1093,7 @@ export class GameScene extends Phaser.Scene {
     if (bossId) {
       this.bossSystem(bossId).defeated();
       if (schedule.defeat(bossId, this.gameManager.elapsedMs)) {
+        this.gameManager.bosses++;
         const candidate = bossId === 'stag' && this.stag.legendaryChallengeComplete ? 'borrowed-herd-banner'
           : bossId === 'buzzard' && this.buzzard.legendaryChallengeComplete ? 'autumn-hourglass' : undefined;
         const treasure = candidate && this.canOfferLegendary(candidate) ? candidate : undefined;
@@ -1317,7 +1333,7 @@ export class GameScene extends Phaser.Scene {
     this.uiManager.showPaused(() => this.resumeFromPause(), () => {
       if (this.gameManager.state !== 'Paused') return;
       audioSystem.play('ui-click');
-      if (!this.practiceRun) marketProgress.settleRun(this.gameManager.runId, this.gameManager.level, this.gameManager.bonusGold);
+      this.settleRun();
       this.scene.start('StartScene', { skipReview: true });
     });
   }
@@ -1356,6 +1372,11 @@ export class GameScene extends Phaser.Scene {
     this.togglePause();
   }
 
+  private settleRun(): RunSettlementResult | null {
+    const game = this.gameManager;
+    return this.practiceRun ? null : marketProgress.settleRun(game.runId, game.level, game.bonusGold, game);
+  }
+
   private updateGameOver(deltaMs: number): void {
     if (this.gameOverDisplayed) {
       this.presentation.fadeHurtVignette(deltaMs);
@@ -1364,8 +1385,7 @@ export class GameScene extends Phaser.Scene {
 
     if (this.finishedRunSettlement === undefined) {
       audioSystem.setMusicMode('woods');
-      this.finishedRunSettlement = this.practiceRun ? null
-        : marketProgress.settleRun(this.gameManager.runId, this.gameManager.level, this.gameManager.bonusGold);
+      this.finishedRunSettlement = this.settleRun();
     }
     if (this.gameManager.playerStats.health <= 0) {
       const fallen = this.player.updateDeath(deltaMs);
@@ -1377,7 +1397,11 @@ export class GameScene extends Phaser.Scene {
     this.uiManager.showGameOver(
       () => {
         audioSystem.play('ui-click');
-        this.scene.restart({ characterId: this.selectedCharacter.id, weaponId: this.selectedWeaponId, skipReview: true });
+        const preview = this.previewProfile;
+        this.scene.restart({
+          characterId: this.selectedCharacter.id, weaponId: this.selectedWeaponId, skipReview: true,
+          previewProfile: preview && { ...preview, newnan: { ...preview.newnan, meal: null } }
+        });
       },
       () => {
         audioSystem.play('ui-click');
@@ -1385,6 +1409,9 @@ export class GameScene extends Phaser.Scene {
       },
       settlement ? {
         earned: settlement.goldEarned,
+        clubXpEarned: settlement.status === 'awarded'
+          ? clubXpForRun(this.gameManager.level, this.gameManager.kills, this.gameManager.bosses) : 0,
+        profile: marketProgress.profile,
         balance: settlement.balance,
         saved: settlement.saved,
         onVisit: () => {

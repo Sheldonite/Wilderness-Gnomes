@@ -409,9 +409,9 @@ button:focus-visible{outline:2px dashed var(--gold);outline-offset:5px}
   }
   .hero-card{position:static;grid-area:1/1;justify-self:start;max-width:100%;gap:8px;padding:6px 8px}
   .hero-info{width:130px;min-width:0}
-  #ui-root .health-heading{gap:4px}
+  #ui-root .health-heading{gap:1px 4px;flex-wrap:wrap}
   #ui-root .health-heading strong{font-size:13px}
-  #ui-root .health-value{white-space:nowrap}
+  #ui-root .health-value{white-space:nowrap;margin-left:auto}
   .companion-badge{gap:2px 4px}
   .hud-top-right{display:flex;grid-area:1/2;flex-direction:column;align-items:flex-end;gap:6px}
   .hud-actions{position:static;max-width:calc(100vw - 224px)}

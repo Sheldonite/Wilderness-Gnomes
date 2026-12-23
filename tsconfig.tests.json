@@ -7,5 +7,8 @@
     "rootDir": "src",
     "outDir": "artifacts/ability-tests"
   },
-  "include": ["src/game/core/*.ts", "src/game/systems/UpgradeSystem.ts", "src/game/ui/UIManager.ts"]
+  "include": [
+    "src/game/core/*.ts", "src/game/systems/UpgradeSystem.ts", "src/game/ui/UIManager.ts",
+    "src/game/ui/lathe.ts", "src/game/ui/tailor.ts", "src/game/wardrobe/*Fit.ts", "src/game/wardrobe/stitches.ts"
+  ]
 }

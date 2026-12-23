@@ -2,13 +2,18 @@ import Phaser from 'phaser';
 import { mountDesktopUpdates } from '../../../desktop/updates';
 import { PLAYER_CHARACTERS, type PlayerCharacterId } from '../../config/playerCharacters';
 import { COMPANION_NAMES } from '../../config/companions';
-import { COSMETIC_SLOTS, getMarketItem, type MarketVendorId } from '../../config/marketItems';
+import { COSMETIC_SLOTS, getMarketItem, type TownVendorId } from '../../config/marketItems';
+import { wornGarment, MEALS } from '../../config/newnan';
+import { dressPortrait } from '../../wardrobe/WornClothing';
+import { garmentArt } from '../../ui/garmentArt';
 import { WEAPONS, WEAPON_IDS } from '../../config/weapons';
 import { createAudioSettings } from '../../ui/AudioSettings';
 import { icon } from '../../ui/icons';
+import { newnanArt } from '../../ui/newnanArt';
+import '../../ui/marketRewards.css';
 import { showSpriteReview } from '../../ui/SpriteReview';
 import { showMidnightReview } from '../../ui/MidnightReview';
-import { marketProgress, type AnyWeaponId } from '../../core/MarketProgress';
+import { claimableBadges, marketProgress, type AnyWeaponId } from '../../core/MarketProgress';
 import { audioSystem } from '../../systems/AudioSystem';
 import { showRonReview } from '../../ui/RonReview';
 import { showSheldonReview } from '../../ui/SheldonReview';
@@ -84,7 +89,7 @@ export class StartScene extends Phaser.Scene {
       }
       this.reviewActive = review !== null;
     }
-    marketProgress.refresh();
+    const { gold, rocks, newnan } = marketProgress.refresh();
     if (data.characterId && marketProgress.characterUnlocked(data.characterId)) this.selectedCharacterId = data.characterId;
     if (!marketProgress.characterUnlocked(this.selectedCharacterId)) this.selectedCharacterId = 'wizard';
     this.selectedWeaponId = (data.weaponId && marketProgress.weaponUnlocked(data.weaponId))
@@ -102,6 +107,12 @@ export class StartScene extends Phaser.Scene {
       .filter((id): id is NonNullable<typeof id> => Boolean(id))
       .map(id => getMarketItem(id)?.name ?? id);
     const cosmeticSummary = activeCosmeticNames.length ? activeCosmeticNames.join(' · ') : 'None equipped';
+    const garment = wornGarment(newnan);
+    const meal = MEALS.find(item => item.id === newnan.meal);
+    const badgesReady = claimableBadges(newnan).length;
+    const marketInvite = badgesReady
+      ? `${badgesReady} club badge${badgesReady === 1 ? '' : 's'} to claim`
+      : 'Newnan shops, club & gallery';
 
     document.getElementById('game-root')?.classList.remove('in-run');
     this.root = document.getElementById('ui-root')!;
@@ -113,11 +124,11 @@ export class StartScene extends Phaser.Scene {
             <button class="title-sound-toggle" type="button" aria-pressed="${this.soundMuted}" aria-label="${this.soundMuted ? 'Unmute sound' : 'Mute sound'}"></button>
             <details class="title-audio-settings"><summary>Volume</summary></details>
           </div>
-          <div class="title-wallet"><button class="title-market-link" type="button" aria-label="Visit Market Day. You have ${marketProgress.profile.gold.toLocaleString()} gold.">
-            <span class="title-gold-balance">${icon('gold')}<span><small>YOUR GOLD</small><strong>${marketProgress.profile.gold.toLocaleString()}</strong></span></span>
-            <span class="title-market-invite">${icon('market')}<span><strong>Market Day</strong><small>Gear, style & charms</small></span></span>
+          <div class="title-wallet"><button class="title-market-link" type="button" aria-label="Visit Market Day. ${marketInvite}. You have ${gold.toLocaleString()} gold.">
+            <span class="title-gold-balance">${icon('gold')}<span><small>YOUR GOLD</small><strong>${gold.toLocaleString()}</strong></span></span>
+            <span class="title-market-invite">${icon('market')}<span><strong>Market Day</strong><small>${marketInvite}</small></span></span>
             <span class="title-market-arrow">${icon('arrow')}</span>
-          </button><span class="title-rock-balance">${icon('rock')} <strong>${marketProgress.profile.rocks.toLocaleString()} rare rocks</strong><small>Kept between runs</small></span></div>
+          </button><span class="title-rock-balance">${icon('rock')} <strong>${rocks.toLocaleString()} rare rocks</strong><small>Kept between runs</small></span></div>
         </header>
         <section class="title-content" aria-label="Start your adventure">
           <div class="eyebrow title-eyebrow"><span></span> A LITTLE MAGIC. A WILD ADVENTURE. <span></span></div>
@@ -132,7 +143,7 @@ export class StartScene extends Phaser.Scene {
               ${this.characterCard('ron', '4')}
             </div>
           </fieldset>
-          <div class="title-loadout" aria-label="Equipped gear and cosmetics">
+          <div class="title-loadout" aria-label="Equipped gear, food and cosmetics">
             <button class="title-weapons-link" type="button">
               ${icon(equippedWeapon.icon)}
               <span><small>EQUIPPED ARM</small><strong>${equippedWeapon.name}</strong></span>
@@ -142,6 +153,12 @@ export class StartScene extends Phaser.Scene {
               ${icon('star')}
               <span><small>STYLE</small><strong>${cosmeticSummary}</strong></span>
             </button>
+            ${garment ? `<button class="title-provision dark-board" type="button" data-shop="tailor" title="${garment.effect} · Visit the tailor">
+              ${garmentArt(garment.id, garment.level)}<span><small>WORN · LV. ${garment.level}</small><strong>${garment.name}</strong></span>
+            </button>` : ''}
+            ${meal ? `<button class="title-provision dark-board" type="button" data-shop="kitchen" title="${meal.effect} · Visit the kitchen">
+              ${newnanArt(meal.id)}<span><small>NEXT RUN ONLY</small><strong>${meal.name}</strong></span>
+            </button>` : ''}
           </div>
           <button class="begin-button" type="button">Begin Adventure ${icon('arrow')}</button>
           <p class="begin-hint">PRESS <kbd>SPACE</kbd> OR <kbd>ENTER</kbd> TO BEGIN</p>
@@ -155,9 +172,15 @@ export class StartScene extends Phaser.Scene {
     this.refreshSoundToggle();
     this.root.querySelector('.title-audio-settings')!.append(createAudioSettings(audioSystem));
     this.root.querySelector('.title-sound-toggle')!.addEventListener('click', () => this.toggleSoundMute());
-    this.root.querySelectorAll<HTMLButtonElement>('[data-character]').forEach(button => button.addEventListener('click', () => this.selectCharacter(button.dataset.character as PlayerCharacterId, true)));
+    this.root.querySelectorAll<HTMLButtonElement>('[data-character]').forEach(button => {
+      const id = button.dataset.character as PlayerCharacterId;
+      if (garment) dressPortrait(button.querySelector('img')!, id, garment.id, garment.level);
+      button.addEventListener('click', () => this.selectCharacter(id, true));
+    });
     this.root.querySelector('.title-weapons-link')!.addEventListener('click', () => this.startMarket('forge'));
     this.root.querySelector('.title-cosmetics-badge')!.addEventListener('click', () => this.startMarket('outfitter'));
+    this.root.querySelectorAll<HTMLButtonElement>('.title-provision').forEach(button =>
+      button.addEventListener('click', () => this.startMarket(button.dataset.shop as TownVendorId)));
     this.root.querySelector('.begin-button')!.addEventListener('click', () => this.startGame());
     this.root.querySelector('.title-market-link')!.addEventListener('click', () => this.startMarket());
     window.addEventListener('keydown', this.keyboardHandler);
@@ -222,7 +245,7 @@ export class StartScene extends Phaser.Scene {
     });
   }
 
-  private startMarket(vendorId?: MarketVendorId, review = false): void {
+  private startMarket(vendorId?: TownVendorId, review = false): void {
     if (this.starting) return;
     this.starting = true;
     audioSystem.play('ui-click');

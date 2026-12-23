@@ -8,7 +8,6 @@ import {
   MARKET_ITEMS,
   MARKET_LEGACY_RANK_LEVELS,
   MARKET_MILESTONE_INTERVAL,
-  MARKET_VENDORS,
   getCosmeticSlot,
   marketItemBenefit,
   marketItemCurrency,
@@ -19,8 +18,7 @@ import {
   type CosmeticSlot,
   type MarketCurrency,
   type MarketItem,
-  type MarketItemId,
-  type MarketVendorId
+  type MarketItemId
 } from '../../config/marketItems';
 import { getPlayerCharacter, type PlayerCharacterDefinition } from '../../config/playerCharacters';
 import { ALL_TREASURES, type TreasureId } from '../../config/treasures';
@@ -31,7 +29,13 @@ import { MarketWorld } from '../../market/MarketWorld';
 import { marketItemIcon } from '../../ui/marketIcons';
 import { icon, UPGRADE_ICONS } from '../../ui/icons';
 
-const WIDTH = 1536, HEIGHT = 1024;
+import { DIRECTORY, HEIGHT, PLACES, STOPS, WIDTH, placeAt, type PlaceId } from '../../config/square';
+import { isStoryComplete } from '../../core/Achievements';
+import { newnanArt } from '../../ui/newnanArt';
+import { featuredOrnament, type LatheSelection } from '../../ui/lathe';
+import type { Fitting } from '../../ui/tailor';
+import { WornClothing, fittingPortrait } from '../../wardrobe/WornClothing';
+import { directoryNote, marginNotes, newnanShop, shopHeading, trade } from '../../ui/newnanShops';
 
 function weaponForMarketItem(id: MarketItemId): AnyWeaponId | undefined {
   return WEAPON_IDS.find(weaponId => WEAPON_UNLOCKS[weaponId] === id);
@@ -112,11 +116,21 @@ export class MarketScene extends Phaser.Scene {
   private weaponId: AnyWeaponId = 'spell';
   private keys!: Record<'w'|'a'|'s'|'d'|'up'|'down'|'left'|'right', Phaser.Input.Keyboard.Key>;
   private path: Vector2Like[] = [];
-  private visiting?: MarketVendorId;
-  private shop?: MarketVendorId;
-  private nearestVendor?: MarketVendorId;
+  private visiting?: PlaceId;
+  private shop?: PlaceId;
+  private nearestVendor?: PlaceId;
   private preview = false;
-  private zoomed = true;
+  private zoomed = false;
+  private highlighted?: PlaceId;
+  private selectedPainting?: string;
+  private lathe?: LatheSelection;
+  private fitting?: Fitting;
+  private clothing!: WornClothing;
+  private chimePending = false;
+  private readonly hover = (pointer: Phaser.Input.Pointer) => {
+    const p = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+    this.highlight(this.shop ? undefined : placeAt(p.x, p.y));
+  };
   private leaving = false;
   private facing: Vector2Like = { x: 0, y: 1 };
   private status = '';
@@ -145,10 +159,11 @@ export class MarketScene extends Phaser.Scene {
 
   constructor() { super('MarketScene'); }
 
-  create(data: { characterId?: string; weaponId?: AnyWeaponId; review?: boolean; vendorId?: MarketVendorId } = {}): void {
+  create(data: { characterId?: string; weaponId?: AnyWeaponId; review?: boolean; vendorId?: PlaceId } = {}): void {
     this.path = []; this.visiting = undefined; this.shop = undefined; this.nearestVendor = undefined;
     this.facing = { x: 0, y: 1 };
-    this.status = ''; this.zoomed = true; this.leaving = false;
+    this.status = ''; this.zoomed = false; this.leaving = false;
+    this.highlighted = undefined; this.selectedPainting = undefined; this.chimePending = false;
     audioSystem.attachScene(this);
     audioSystem.setMusicMode('market');
     this.preview = import.meta.env.DEV && Boolean(data.review);
@@ -165,44 +180,67 @@ export class MarketScene extends Phaser.Scene {
     this.cameras.main.setBackgroundColor('#223b31');
     this.add.image(WIDTH / 2, HEIGHT / 2, 'newnan-market-square').setDisplaySize(WIDTH, HEIGHT).setDepth(-100);
     this.world = new MarketWorld(this); this.world.create();
-    this.player = this.add.sprite(768, 810, this.character.textureKey).setScale(this.character.scale).setOrigin(.5, this.character.footOriginY ?? 1);
+    this.player = this.add.sprite(807, 772, this.character.textureKey).setScale(this.character.scale * 1.25).setOrigin(.5, this.character.footOriginY ?? 1);
     this.player.play(this.character.idleAnimation.key);
+    this.clothing = new WornClothing(this, this.player, this.character);
     this.cosmetic = new CosmeticGlow(this);
     this.destination = this.add.graphics().setDepth(10);
+    this.player.setDepth(this.player.y);
     this.keys = { w: this.input.keyboard!.addKey('W'), a: this.input.keyboard!.addKey('A'), s: this.input.keyboard!.addKey('S'), d: this.input.keyboard!.addKey('D'),
       up: this.input.keyboard!.addKey('UP'), down: this.input.keyboard!.addKey('DOWN'), left: this.input.keyboard!.addKey('LEFT'), right: this.input.keyboard!.addKey('RIGHT') };
     this.root = document.getElementById('ui-root')!;
     this.root.classList.remove('run-frozen', 'low-health');
     this.root.innerHTML = `<div class="market-ui">
+      <div class="margin-notes"></div>
       <header class="market-header">
         <button class="market-back" aria-label="Return to title">${icon('arrow')}</button>
-        <div><span class="market-eyebrow">NEWNAN, GEORGIA · THE TOWN SQUARE</span><h1>Market Day</h1></div>
-        <span class="market-peace">${icon('leaf')} A little peace between adventures</span>
+        <div class="town-name"><span class="market-eyebrow">Newnan, Georgia</span><h1>Market Day</h1></div>
+        <button class="town-story" data-vendor="clock">
+          ${newnanArt('bell')}<span><small>Town story · <span data-note="clock"></span></small>The Missing Chime</span>
+        </button>
         <div class="market-balances">
-          <div class="market-purse" aria-label="Gold balance">${icon('gold')}<strong data-gold>${this.progress.profile.gold}</strong><span>GOLD</span></div>
-          <div class="market-purse market-purse-rocks" aria-label="Rare rocks balance">${icon('rock')}<strong data-rocks>${this.progress.profile.rocks}</strong><span>ROCKS</span></div>
+          <div class="market-purse" aria-label="Gold balance">${icon('gold')}<strong data-gold></strong><span>Gold</span></div>
+          <div class="market-purse market-purse-rocks" aria-label="Rare rocks balance">${icon('rock')}<strong data-rocks></strong><span>Rocks</span></div>
         </div>
+        <button class="market-adventure">To the woods ${icon('arrow')}</button>
       </header>
-      <div class="market-welcome"><span>THE WOODS CAN WAIT</span><p>Good company.<br>Useful little treasures.</p><i></i><small>A golden afternoon on the square. Meet the neighbors, browse their stalls, and bring a little luck into the woods.</small></div>
-      <aside class="market-fieldnotes"><span class="market-eyebrow">A LITTLE GOES A LONG WAY</span><h2>From the woods,<br>for the journey.</h2><p>Gold begins flowing at level 3, and rare rocks drop along the trail.</p><dl><div><dt>Level 3–9</dt><dd>1–3 gold</dd></div><div><dt>Level 10 / 15</dt><dd>5 / 7 gold</dd></div><div><dt>Level 20+</dt><dd>10 + 1 / lv</dd></div></dl><small>Everything you buy stays with you for future adventures.</small></aside>
       <div class="market-map-tools"><button class="market-zoom" aria-label="Look closer at the square">+</button></div>
       <div class="market-interact" hidden><button type="button"></button></div>
-      <footer class="market-footer"><div class="market-directions"><span><kbd>WASD</kbd> / <kbd>↑ ↓ ← →</kbd> to wander · click the square to stroll · <kbd>E</kbd> to shop</span><button class="market-adventure">Back to the woods ${icon('arrow')}</button></div><nav class="market-directory" aria-label="Market vendors">${MARKET_VENDORS.map(v => {
-        const emblem = MARKET_ITEMS.find(item => item.vendorId === v.id && item.kind !== 'character')!;
-        return `<button data-vendor="${v.id}" style="--vendor-color:#${v.accent.toString(16)}"><span class="vendor-symbol">${marketItemIcon(emblem.icon)}</span><span><strong>${v.name}</strong><small>${v.keeper} · ${v.tagline}</small></span><b>↗</b></button>`;
-      }).join('')}</nav></footer>
+      <footer class="market-footer">
+        <div class="market-directions">
+          <span class="square-help">Walk with WASD or arrows · E to visit · Click a building to walk there</span>
+          <span class="touch-help">Tap a building to walk there</span>
+          <span class="square-place" hidden></span>
+          <span>Choose a shop below to enter</span>
+        </div>
+        <nav class="market-directory" aria-label="Market shops">${DIRECTORY.map(v =>
+          `<button data-vendor="${v.id}" title="${v.name} · ${v.keeper} · ${v.tagline}">
+            ${newnanArt(v.id)}<span><strong>${v.label}</strong><small data-note="${v.id}"></small></span>
+          </button>`
+        ).join('')}</nav>
+      </footer>
       <div class="market-toast" role="status" aria-live="polite" hidden></div>
-      ${this.preview ? '<div class="market-preview">Preview purse · purchases stay in this preview</div>' : ''}
+      ${this.preview ? '<div class="market-preview">Preview purse · changes stay in this preview</div>' : ''}
     </div>`;
-    const touchHint = document.createElement('span'); touchHint.className='market-touch-hint';
-    touchHint.textContent='Tap the square to stroll · tap a stall to shop';
-    this.root.querySelector('.market-directions')!.prepend(touchHint);
+    this.refreshHeaderBalances();
+    this.root.querySelector('.margin-notes')!.addEventListener('click', event => {
+      const target = (event.target as Element).closest<HTMLButtonElement>('[data-shortcut]');
+      if (!target) return;
+      audioSystem.play('ui-click');
+      this.enter(target.dataset.shortcut as PlaceId);
+    });
     this.root.querySelector('.market-back')!.addEventListener('click', () => { audioSystem.play('ui-click'); this.returnToTitle(); });
     this.root.querySelector('.market-adventure')!.addEventListener('click', () => { audioSystem.play('ui-click'); this.startAdventure(); });
     this.root.querySelector('.market-zoom')!.addEventListener('click', () => { audioSystem.play('ui-click'); this.zoomed = !this.zoomed; this.resize(); });
     this.root.querySelector('.market-interact button')!.addEventListener('click', () => { if (this.nearestVendor) { audioSystem.play('ui-click'); this.openShop(this.nearestVendor); } });
-    this.root.querySelectorAll<HTMLButtonElement>('[data-vendor]').forEach(button => button.addEventListener('click', () => { audioSystem.play('ui-click'); this.visit(button.dataset.vendor as MarketVendorId); }));
+    this.root.querySelectorAll<HTMLButtonElement>('[data-vendor]').forEach(button => {
+      button.addEventListener('click', () => {
+        audioSystem.play('ui-click');
+        this.enter(button.dataset.vendor as PlaceId);
+      });
+    });
     this.input.on('pointerdown', this.onMapClick, this);
+    this.input.on('pointermove', this.hover);
     window.addEventListener('keydown', this.onKey);
     this.scale.on('resize', this.onResize);
     this.resize();
@@ -210,28 +248,38 @@ export class MarketScene extends Phaser.Scene {
     if (this.preview || data.vendorId) {
       const requested = data.vendorId ?? new URLSearchParams(location.search).get('shop');
       const vendor = this.world.vendors.find(v => v.id === requested);
-      if (vendor) { this.player.setPosition(vendor.interactionX, vendor.interactionY).setDepth(vendor.interactionY); this.nearestVendor=vendor.id; this.openShop(vendor.id); }
+      if (vendor) this.enter(vendor.id);
     }
     if (!this.preview && this.progress.storageStatus !== 'ready') this.notify('Your browser cannot save this purse yet. Purchases will stay for this session.');
+  }
+
+  private highlight(id?: PlaceId): void {
+    if (this.highlighted === id) return;
+    this.highlighted = id;
+    this.input.setDefaultCursor(id ? 'pointer' : 'default');
+    const place = this.root.querySelector<HTMLElement>('.square-place')!;
+    place.hidden = !id;
+    if (id) place.textContent = `${PLACES[id].name} · ${PLACES[id].keeper}`;
+    this.root.querySelectorAll<HTMLButtonElement>('[data-vendor]').forEach(button =>
+      button.classList.toggle('highlighted', button.dataset.vendor === id));
   }
 
   private onMapClick(pointer: Phaser.Input.Pointer): void {
     if (this.shop || this.leaving) return;
     const p = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-    const vendor = this.world.vendors.find(v => Math.abs(p.x - v.x) < 125 && p.y > v.y - 125 && p.y < v.interactionY + 25);
-    if (vendor) { this.visit(vendor.id); return; }
-    if (p.x < 30 || p.x > WIDTH - 30 || p.y < 470 || p.y > HEIGHT - 35) return;
-    this.visiting = undefined; this.path = this.world.findPath(this.player, p, 18);
+    const vendor = placeAt(p.x, p.y);
+    if (p.x < 0 || p.x > WIDTH || p.y < 0 || p.y > HEIGHT || (!vendor && p.y < 510)) return;
+    this.visiting = vendor;
+    const goal = vendor ? { x: STOPS[vendor].interactionX, y: STOPS[vendor].interactionY } : p;
+    this.path = this.world.findPath(this.player, goal);
     this.drawDestination();
   }
 
-  private visit(id: MarketVendorId): void {
-    const vendor = this.world.vendors.find(v => v.id === id)!;
-    if (Phaser.Math.Distance.Between(this.player.x, this.player.y, vendor.interactionX, vendor.interactionY) <= 110) { this.openShop(id); return; }
-    this.visiting = id;
-    this.path = this.world.findPath(this.player, {x:vendor.interactionX,y:vendor.interactionY},18);
-    this.drawDestination();
-    this.notify(`Strolling over to ${MARKET_VENDORS.find(v => v.id === id)!.keeper}…`);
+  /** The directory doubles as accessible fast travel, even when a shop is off camera. */
+  private enter(id: PlaceId, painting?: string): void {
+    const { interactionX, interactionY } = STOPS[id];
+    this.player.setPosition(interactionX, interactionY).setDepth(interactionY);
+    this.openShop(id, painting);
   }
 
   private drawDestination(): void {
@@ -247,7 +295,7 @@ export class MarketScene extends Phaser.Scene {
     let dx = Number(this.keys.d.isDown || this.keys.right.isDown) - Number(this.keys.a.isDown || this.keys.left.isDown);
     let dy = Number(this.keys.s.isDown || this.keys.down.isDown) - Number(this.keys.w.isDown || this.keys.up.isDown);
     if (dx || dy) { this.path = []; this.visiting = undefined; this.destination.clear(); }
-    let travel = 205 * dt / 1000;
+    let travel = (this.visiting ? 400 : 265) * dt / 1000;
     if (!dx && !dy && this.path.length) {
       const target = this.path[0], distance = Phaser.Math.Distance.Between(this.player.x,this.player.y,target.x,target.y);
       if (distance < 5) this.path.shift();
@@ -263,27 +311,42 @@ export class MarketScene extends Phaser.Scene {
     this.player.play(animation.key,true).setFlipX(Boolean(animation.flipX));
     if (!this.path.length) this.destination.clear();
     const closest = this.world.vendors.map(v => ({v,d:Phaser.Math.Distance.Between(safe.x,safe.y,v.interactionX,v.interactionY)})).sort((a,b)=>a.d-b.d)[0];
-    this.nearestVendor = closest.d < 110 ? closest.v.id : undefined;
+    const nearest = closest.d < 86 ? closest.v.id : undefined;
     const prompt = this.root.querySelector<HTMLElement>('.market-interact')!;
-    prompt.hidden = !this.nearestVendor;
-    if (this.nearestVendor) prompt.querySelector('button')!.innerHTML = `<kbd>E</kbd> Browse ${MARKET_VENDORS.find(v=>v.id===this.nearestVendor)!.name}`;
-    if (this.visiting && this.nearestVendor === this.visiting) this.openShop(this.visiting);
+    if (nearest && nearest !== this.nearestVendor) {
+      prompt.querySelector('button')!.innerHTML = `<kbd>E</kbd> ${PLACES[nearest].name}`;
+    }
+    this.nearestVendor = nearest;
+    prompt.hidden = !nearest || !!this.visiting;
+    if (this.visiting && nearest === this.visiting && closest.d < 28) this.openShop(this.visiting);
   }
 
   private refreshHeaderBalances(): void {
     const profile = this.progress.profile;
-    const goldEl = this.root.querySelector('[data-gold]');
-    const rocksEl = this.root.querySelector('[data-rocks]');
-    if (goldEl) goldEl.textContent = String(profile.gold);
-    if (rocksEl) rocksEl.textContent = String(profile.rocks);
+    this.clothing.wear(profile.newnan);
+    this.root.querySelector('[data-gold]')!.textContent = String(profile.gold);
+    this.root.querySelector('[data-rocks]')!.textContent = String(profile.rocks);
+    this.root.querySelectorAll<HTMLElement>('[data-note]').forEach(note => {
+      note.textContent = directoryNote(note.dataset.note as PlaceId, profile);
+    });
+    this.world.restored = isStoryComplete(profile);
+    this.root.querySelector('.margin-notes')!.innerHTML = marginNotes(profile);
+    this.root.querySelector('.town-story')!.classList.toggle('restored', this.world.restored);
   }
 
-  private openShop(id: MarketVendorId): void {
+  private openShop(id: PlaceId, painting?: string): void {
+    this.highlight(undefined);
     this.path = []; this.visiting = undefined; this.destination.clear(); this.shop = id;
+    this.selectedPainting = painting;
+    this.status = '';
+    this.root.querySelector('.market-shop-overlay')?.remove();
+    this.root.querySelector<HTMLElement>('.market-toast')!.hidden = true;
     const idle = this.character.idleForDirection?.(this.facing) ?? this.character.idleAnimation;
     this.player.play(idle.key,true).setFlipX(Boolean(idle.flipX));
     this.root.querySelector<HTMLElement>('.market-interact')!.hidden = true;
     this.progress.refresh();
+    this.lathe = id === 'vince' ? { id: featuredOrnament(this.progress.profile.newnan) } : undefined;
+    this.fitting = id === 'tailor' ? { id: this.progress.profile.newnan.equippedGarment ?? 'vest', view: 'front' } : undefined;
     this.refreshHeaderBalances();
     this.root.querySelector('.market-ui')?.setAttribute('inert', '');
     this.renderShop();
@@ -295,7 +358,7 @@ export class MarketScene extends Phaser.Scene {
     const journalOpen = previousShop?.querySelector<HTMLDetailsElement>('.market-treasure-journal')?.open ?? false;
     this.root.querySelector('.market-shop-overlay')?.remove();
     if (!this.shop) return;
-    const vendor = MARKET_VENDORS.find(v=>v.id===this.shop)!;
+    const vendor = PLACES[this.shop];
     const profile = this.progress.profile;
     const stock = MARKET_ITEMS.filter(item => item.vendorId === this.shop && item.kind !== 'character');
     const showTrackReceipt = Boolean(this.status && stock.some(item => item.id === focusItem && item.track));
@@ -308,7 +371,9 @@ export class MarketScene extends Phaser.Scene {
       }).join('')}</div>`
       : '';
     const panel = document.createElement('div'); panel.className='market-shop-overlay';
-    panel.innerHTML = `<section class="market-shop" role="dialog" aria-modal="true" aria-labelledby="shop-title" aria-describedby="shop-greeting" style="--shop-color:#${vendor.accent.toString(16)}"><button class="shop-close" aria-label="Close shop">${icon('cross')}</button><p class="market-eyebrow">MARKET DAY · ${vendor.keeper.toUpperCase()}'S STALL</p><h2 id="shop-title">${vendor.name}</h2><p id="shop-greeting" class="shop-greeting">“${vendor.greeting}”</p><div class="shop-summary"><span>${icon('leaf')} Yours for every future adventure</span><div class="shop-currencies"><b>${icon('gold')} ${profile.gold} gold</b><b class="shop-rock-balance">${icon('rock')} ${profile.rocks} rocks</b></div></div>${treasureJournal}${outfitterSlots}<div class="market-items">${this.shop==='forge'?`<article class="market-item fully-owned" data-shop-item="spell" tabindex="-1"><div class="market-item-art">${marketItemIcon('charm')}<span>${this.weaponId==='spell'?'✓ EQUIPPED':'✓ OWNED'}</span></div><h3>${WEAPONS.spell.name}</h3><p class="market-item-story">${WEAPONS.spell.description}</p><p class="market-item-rule">Your starting weapon. Always available.</p><button data-weapon="spell" ${this.weaponId==='spell'?'disabled':''}>${this.weaponId==='spell'?'Equipped':'Equip'}</button></article>`:''}${stock.map(item=>{
+    const custom = newnanShop(this.shop, profile, this.selectedPainting, this.lathe, this.fitting);
+    const craft = this.fitting ?? this.lathe;
+    const inventory = custom ?? `<div class="shop-summary"><span>${icon('leaf')} Yours for every future adventure</span><div class="shop-currencies"><b>${icon('gold')} ${profile.gold} gold</b><b class="shop-rock-balance">${icon('rock')} ${profile.rocks} rocks</b></div></div>${treasureJournal}${outfitterSlots}<div class="market-items">${this.shop==='forge'?`<article class="market-item fully-owned" data-shop-item="spell" tabindex="-1"><div class="market-item-art">${marketItemIcon('charm')}<span>${this.weaponId==='spell'?'✓ EQUIPPED':'✓ OWNED'}</span></div><h3>${WEAPONS.spell.name}</h3><p class="market-item-story">${WEAPONS.spell.description}</p><p class="market-item-rule">Your starting weapon. Always available.</p><button data-weapon="spell" ${this.weaponId==='spell'?'disabled':''}>${this.weaponId==='spell'?'Equipped':'Equip'}</button></article>`:''}${stock.map(item=>{
       const preview=marketItemPreview(this,item,this.character.id);
       const artwork=preview?`<img class="market-item-preview" src="${preview}" alt="${item.name} preview">`:marketItemIcon(item.icon);
       const rank=profile.ranks[item.id]??0,price=marketItemPrice(item.id,rank),full=price===null;
@@ -351,13 +416,58 @@ export class MarketScene extends Phaser.Scene {
         ? `<button data-equip="${item.id}" data-slot="${slot}" data-equipped="${equipped?'1':'0'}">${equipped?'Unequip':'Equip'}</button>`
         : `<button data-buy="${item.id}" ${!affordable?'disabled':''}>${full?(item.kind?'Unlocked':'Fully upgraded'):`${currencyIcon} ${price} ${unitLabel} <span>${item.kind==='weapon'?'Unlock':rank?'Improve':'Buy'}</span>`}</button>`;
       return `<article class="market-item ${full?'fully-owned':''} ${currency==='rocks'?'rock-curio':''}" data-shop-item="${item.id}" tabindex="-1"><div class="market-item-art" style="--item-color:#${item.accent.toString(16)}">${artwork}<span>${badgeText}</span></div><h3>${item.name}</h3><p class="market-item-story">${item.description}</p><div class="market-item-benefits"><span><small>YOU HAVE</small>${rank?marketItemBenefit(item.id,rank):'Not owned yet'}</span>${!full?`<span><small>AFTER THIS PURCHASE</small><b>${marketItemBenefit(item.id,rank+1)}</b></span>`:''}</div><p class="market-item-rule">${item.effect}</p>${action}${!full&&!affordable?`<small class="market-shortfall">${price-wallet} more ${shortfallUnit} needed</small>`:!item.kind?`<small class="market-shortfall">${rank} / ${item.maxRank} ranks owned</small>`:''}</article>`;
-    }).join('')}</div><p class="shop-note">Gold starts at level 3 (Lv 10: 5, Lv 15: 7, Lv 20: 10, +1 per level after). Rare rocks drop in the woods.</p><div class="shop-feedback ${showTrackReceipt ? 'visually-hidden' : ''}" role="status"></div></section>`;
-    const merchant = this.world.vendors.find(v => v.id === vendor.id)!;
-    const portrait = document.createElement('img');
-    portrait.className = 'market-merchant-portrait'; portrait.alt = `${vendor.keeper}, your ${merchant.title.toLowerCase()}`;
-    portrait.src = this.textures.getBase64(merchant.portraitKey, merchant.portraitFrame);
-    panel.querySelector('.market-eyebrow')!.before(portrait);
+    }).join('')}</div><p class="shop-note">Gold starts at level 3 (Lv 10: 5, Lv 15: 7, Lv 20: 10, +1 per level after). Rare rocks drop in the woods.</p>`;
+    panel.innerHTML = `<section class="market-shop shop-${this.shop}" role="dialog" aria-modal="true" aria-labelledby="shop-title" aria-describedby="shop-greeting">
+      <button class="shop-close" aria-label="Close shop">${icon('cross')}</button>
+      ${shopHeading(vendor.id, profile)}
+      ${inventory}
+      ${craft ? '' : `<div class="shop-feedback ${showTrackReceipt ? 'visually-hidden' : ''}" role="status"></div>`}
+      ${this.chimePending ? '<button class="square-action chime-notice" data-destination="clock">The clock is ringing! Read the ending</button>' : ''}
+    </section>`;
     this.root.append(panel);
+    if (this.fitting) {
+      const pose = panel.querySelector<HTMLImageElement>('[data-fitting]')!;
+      pose.src = fittingPortrait(this, this.character, this.fitting.id, Number(pose.dataset.fitting), this.fitting.view);
+    }
+    panel.addEventListener('click', event => {
+      const button = (event.target as Element).closest<HTMLButtonElement>('button');
+      if (!button) return;
+      const { destination, painting, turning, preview, garment, view } = button.dataset;
+      if (destination) {
+        audioSystem.play('ui-click');
+        this.chimePending = false;
+        if (destination === 'woods') this.startAdventure();
+        else this.enter(destination as PlaceId, destination === 'hall' && this.world.restored ? 'chime' : undefined);
+      } else if (painting) {
+        audioSystem.play('ui-click');
+        this.selectedPainting = painting;
+        this.renderShop(painting);
+      } else if (craft && (turning || preview || garment || view)) {
+        audioSystem.play('ui-click');
+        this.status = '';
+        if (turning && this.lathe) this.lathe.id = turning as LatheSelection['id'];
+        else if (garment && this.fitting) this.fitting.id = garment as Fitting['id'];
+        else if (view && this.fitting) this.fitting.view = view as Fitting['view'];
+        else craft.preview = preview === 'back' || craft.preview === Number(preview) ? undefined : Number(preview);
+        this.renderShop();
+        const control = turning ? `[data-turning="${turning}"]`
+          : garment ? `[data-garment="${garment}"]` : view ? `[data-view="${view}"]`
+          : preview === 'back' ? '.lathe-actions button:enabled' : `[data-preview="${preview}"]`;
+        const focus = this.root.querySelector<HTMLElement>(control) ?? this.root.querySelector<HTMLElement>('.lathe-bench');
+        focus?.focus({ preventScroll: true });
+      } else if (button.dataset.trade) {
+        const { success, text, milestone, pristine } = trade(this.progress, button);
+        this.status = text;
+        const restored = this.world.restored;
+        this.refreshHeaderBalances();
+        if (!restored && this.world.restored) {
+          this.chimePending = true;
+          audioSystem.play('courthouse-chime');
+        } else audioSystem.play(pristine ? 'awakening' : milestone ? 'level' : success ? 'upgrade-pick' : 'ui-click');
+        this.renderShop(button.dataset.id, button.dataset.buyMode);
+        if (milestone) this.root.querySelector('.lathe-case, .tailor')?.classList.add('new-finish');
+      }
+    });
     panel.querySelector('.shop-close')!.addEventListener('click',()=>{audioSystem.play('ui-click');this.closeShop();});
     panel.addEventListener('click',event=>{if(event.target===panel){audioSystem.play('ui-click');this.closeShop();}});
     panel.querySelectorAll<HTMLButtonElement>('[data-weapon]').forEach(button=>button.addEventListener('click',()=>{
@@ -424,20 +534,37 @@ export class MarketScene extends Phaser.Scene {
     const card = focusItem ? panel.querySelector<HTMLElement>(`[data-shop-item="${focusItem}"]`) : null;
     const previousAction = focusBuyMode ? card?.querySelector<HTMLButtonElement>(`[data-buy-mode="${focusBuyMode}"]:not(:disabled)`) : null;
     const focus = previousAction ?? card?.querySelector<HTMLButtonElement>('button:not(:disabled)') ?? card;
-    if (focus) {
+    if (craft && card) {
+      const action = previousAction ?? card.querySelector<HTMLButtonElement>('.lathe-actions button:enabled');
+      (action ?? card).focus({ preventScroll: true });
+    } else if (this.shop === 'hall' && focusItem) {
+      panel.querySelector<HTMLButtonElement>(`[data-painting="${focusItem}"]`)?.focus({ preventScroll: true });
+      panel.querySelector('.hall-detail')?.scrollIntoView({ block: 'nearest' });
+    } else if (focus) {
       focus.focus({ preventScroll: true });
       focus.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     } else {
       panel.querySelector<HTMLButtonElement>('.shop-close')?.focus({ preventScroll: true });
     }
     const status = this.status;
-    if (status) requestAnimationFrame(() => { panel.querySelector('.shop-feedback')!.textContent = status; });
+    if (status) {
+      const feedback = panel.querySelector<HTMLElement>('.shop-feedback, .lathe-receipt')!;
+      requestAnimationFrame(() => { feedback.textContent = status; });
+      this.time.delayedCall(4000, () => { feedback.textContent = ''; });
+    }
   }
 
   private closeShop(): void {
+    if (this.chimePending) {
+      this.chimePending = false;
+      this.enter('clock');
+      return;
+    }
+    const previous = this.shop;
+    this.nearestVendor = undefined;
     this.shop=undefined;this.status='';this.root.querySelector('.market-shop-overlay')?.remove();
     this.root.querySelector('.market-ui')?.removeAttribute('inert');
-    this.root.querySelector<HTMLButtonElement>(`[data-vendor="${this.nearestVendor}"]`)?.focus({preventScroll:true});
+    this.root.querySelector<HTMLButtonElement>(`[data-vendor="${previous}"]`)?.focus({preventScroll:true});
   }
 
   private notify(message:string):void {
@@ -447,16 +574,28 @@ export class MarketScene extends Phaser.Scene {
 
   private resize(): void {
     const width=this.scale.width,height=this.scale.height;
-    const top=width<650?68:76,bottom=width<650?156:126;
-    const viewHeight=Math.max(160,height-top-bottom),fit=Math.min(width/WIDTH,viewHeight/HEIGHT);
-    const zoom = fit*(this.zoomed?1.7:1);
+    const top=this.root.querySelector<HTMLElement>('.market-header')!.offsetHeight;
+    const bottom=this.root.querySelector<HTMLElement>('.market-footer')!.offsetHeight;
+    const viewHeight=Math.max(1,height-top-bottom),fit=Math.min(width/WIDTH,viewHeight/HEIGHT);
+    this.root.querySelector<HTMLElement>('.market-ui')!.style.setProperty('--footer', bottom + 'px');
+    const zoom = this.zoomed ? Math.max(fit * 1.65, Math.min(1, viewHeight / 540)) : fit;
     const viewportWidth = Math.min(width, WIDTH*zoom);
     const viewportHeight = Math.min(viewHeight, HEIGHT*zoom);
     const viewportY = top+(viewHeight-viewportHeight)/2;
+    const viewportX = (width-viewportWidth)/2;
+    const ui = this.root.querySelector<HTMLElement>('.market-ui')!;
+    ui.classList.toggle('wide-map', viewportX >= 148 && viewportHeight >= 380);
+    ui.classList.toggle('tall-map', (viewHeight - viewportHeight) >= 274 && width >= 325);
+    const styles = ui.style;
+    styles.setProperty('--top-bar', top + 'px');
+    styles.setProperty('--map-x', viewportX + 'px');
+    styles.setProperty('--map-y', viewportY + 'px');
+    styles.setProperty('--map-b', viewportY + viewportHeight + 'px');
+    styles.setProperty('--map-r', viewportX + viewportWidth + 'px');
     this.cameras.main.setViewport((width-viewportWidth)/2,viewportY,viewportWidth,viewportHeight).setBounds(0,0,WIDTH,HEIGHT).setZoom(zoom);
     const mapTools=this.root.querySelector<HTMLElement>('.market-map-tools')!;
     mapTools.style.top=`${viewportY+16}px`; mapTools.style.right=`${(width-viewportWidth)/2+16}px`;
-    this.root.querySelector('.market-ui')?.classList.toggle('market-close-view', this.zoomed || (width-viewportWidth)/2<210);
+
     if(this.zoomed)this.cameras.main.startFollow(this.player,true,.12,.12);
     else {this.cameras.main.stopFollow();this.cameras.main.centerOn(WIDTH/2,HEIGHT/2);}
     const button=this.root?.querySelector<HTMLButtonElement>('.market-zoom');
@@ -469,11 +608,14 @@ export class MarketScene extends Phaser.Scene {
     this.leaving = true;
     this.scene.start('BootScene', {
       target: 'GameScene',
-      sceneData: { characterId: this.character.id, weaponId: this.weaponId, skipReview: true }
+      sceneData: { characterId: this.character.id, weaponId: this.weaponId, skipReview: true,
+        previewProfile: this.preview ? this.progress.beginRun() : undefined }
     });
   }
   private cleanup():void {
     window.removeEventListener('keydown',this.onKey);this.scale.off('resize',this.onResize);
+    this.input.off('pointermove', this.hover);
+    this.input.setDefaultCursor('default');
     this.input.off('pointerdown',this.onMapClick,this);this.world?.destroy();this.root.innerHTML='';
   }
 }

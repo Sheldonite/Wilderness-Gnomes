@@ -13,6 +13,11 @@ import {
 } from '../config/marketItems';
 import { getTreasure, type TreasureId } from '../config/treasures';
 import {
+  BADGES, GARMENTS, GARMENT_INTERVAL, garmentCost, garmentLevel, wornGarment,
+  MEALS, ORNAMENTS, ORNAMENT_INTERVAL, ornamentAtLevel, ornamentCost,
+  type BadgeId, type GarmentId, type MealId, type OrnamentId
+} from '../config/newnan';
+import {
   backupCorruptMarketProfile,
   CHARACTER_UNLOCKS,
   emptyEquippedCosmetics,
@@ -23,6 +28,7 @@ import {
   WEAPON_UNLOCKS,
   type AnyWeaponId,
   type MarketProfile,
+  type NewnanProgress,
   type MarketStorage
 } from './MarketProfile';
 
@@ -70,6 +76,44 @@ export interface RunSettlementResult extends TransactionResult {
   goldEarned: number;
 }
 
+export interface NewnanResult {
+  status: 'success' | 'insufficient-gold' | 'unavailable';
+  saved: boolean;
+}
+
+interface TrailRecord {
+  kills: number;
+  bosses: number;
+  elapsedMs: number;
+  victorious: boolean;
+}
+
+function count(n = 0): number {
+  return Number.isFinite(n) && n > 0 ? Math.min(Number.MAX_SAFE_INTEGER, Math.floor(n)) : 0;
+}
+
+/** Starting and immediately leaving a run cannot earn Club XP. */
+export function clubXpForRun(level: number, kills: number, bosses: number): number {
+  return count(count(level - 1) + Math.floor(count(kills) / 10) + 5 * count(bosses));
+}
+
+export function claimableBadges(progress: NewnanProgress) {
+  return BADGES.filter(badge => progress.clubXp >= badge.xp && !progress.badges.includes(badge.id));
+}
+
+function recordRun(progress: NewnanProgress, level: number, run?: TrailRecord): NewnanProgress {
+  const kills = count(run?.kills), bosses = count(run?.bosses);
+  return {
+    ...progress,
+    bestLevel: Math.max(progress.bestLevel, count(level)),
+    bestTimeMs: Math.max(progress.bestTimeMs, count(run?.elapsedMs)),
+    kills: count(progress.kills + kills),
+    bosses: count(progress.bosses + bosses),
+    victories: count(progress.victories + (run?.victorious === true ? 1 : 0)),
+    clubXp: count(progress.clubXp + clubXpForRun(level, kills, bosses))
+  };
+}
+
 /** Smooth milestone gold curve starting from level 3, plus 1 per level from 20 onward. */
 export function goldForLevel(level: number): number {
   if (!Number.isFinite(level) || level < 3) return 0;
@@ -97,19 +141,49 @@ function safeRank(profile: Pick<MarketProfile, 'ranks'> | undefined, id: MarketI
   return typeof rank === 'number' && Number.isFinite(rank) ? Math.max(0, Math.min(cap, Math.floor(rank))) : 0;
 }
 
+/** Both crafts offer one upgrade or the next milestone, at the level the player saw. */
+function validCraftOffer(level: number, expected: number, target: number, interval: number): boolean {
+  const milestone = (Math.floor(level / interval) + 1) * interval;
+  return level === expected && (target === level + 1 || target === milestone);
+}
+
+/** Combat and the pause journal read the same run snapshot, including the consumed meal. */
+export function activeTownItems(progress?: NewnanProgress) {
+  if (!progress) return [];
+  const worn = wornGarment(progress);
+  return [
+    ...(worn ? [worn] : []),
+    ...MEALS.filter(item => item.id === progress.meal),
+    ...ORNAMENTS.filter(item => progress.ornaments.includes(item.id))
+      .map(item => ornamentAtLevel(item.id, progress.ornamentLevels?.[item.id])),
+    ...BADGES.filter(item => progress.clubXp >= item.xp && progress.badges.includes(item.id))
+  ];
+}
+
+function newnanBonuses(progress?: NewnanProgress) {
+  const total = { health: 0, speed: 0, damage: 0, power: 0, magnet: 0, armor: 0, cooldown: 0, recovery: 0, rerolls: 0 };
+  for (const bonus of activeTownItems(progress)) {
+    total[bonus.stat] += bonus.amount;
+    if ('weaponDamage' in bonus) total.damage += bonus.weaponDamage;
+  }
+  return total;
+}
+
 /** A fresh value object is deliberately detached from the wallet and future purchases. */
-export function marketBonuses(profile?: Pick<MarketProfile, 'ranks'>) {
+export function marketBonuses(profile?: Pick<MarketProfile, 'ranks'> & { newnan?: NewnanProgress }) {
   const bonus = (id: MarketItemId) => marketItemTrackBonus(id, safeRank(profile, id));
+  const town = newnanBonuses(profile?.newnan);
   return {
-    damageMultiplier: 1 + bonus('embersteel-edge') / 100,
-    cooldownMultiplier: 1 - bonus('clockwork-trigger') / 100,
-    extraHealth: bonus('peach-heart'),
-    regenerationPerSecond: bonus('springwater-flask') / 5,
-    speedMultiplier: 1 + bonus('trail-boots') / 100,
-    damageTakenMultiplier: 1 - bonus('quilted-cloak') / 100,
+    damageMultiplier: 1 + (bonus('embersteel-edge') + town.damage) / 100,
+    abilityPowerMultiplier: 1 + town.power / 100,
+    cooldownMultiplier: 1 - (bonus('clockwork-trigger') + town.cooldown) / 100,
+    extraHealth: bonus('peach-heart') + town.health,
+    regenerationPerSecond: (bonus('springwater-flask') + town.recovery) / 5,
+    speedMultiplier: 1 + (bonus('trail-boots') + town.speed) / 100,
+    damageTakenMultiplier: 1 - (bonus('quilted-cloak') + town.armor) / 100,
     extraProjectiles: safeRank(profile, 'splitshot-charm'),
-    extraRerolls: safeRank(profile, 'clover-charm'),
-    magnetMultiplier: 1 + safeRank(profile, 'wayfinder-stone') * 0.20,
+    extraRerolls: safeRank(profile, 'clover-charm') + town.rerolls,
+    magnetMultiplier: 1 + safeRank(profile, 'wayfinder-stone') * 0.20 + town.magnet / 100,
     extraChestChance: safeRank(profile, 'wayfinder-stone') * 0.05,
     mysteryDamageMultiplier: 1 + bonus('mooncat-bell') / 100,
     midnightDamageMultiplier: 1 + bonus('midnight-collar') / 100,
@@ -145,8 +219,14 @@ export class MarketProgress {
   }
   get storageStatus(): MarketStorageStatus { return this.status; }
   get profile(): MarketProfile {
+    const { newnan } = this.current;
     return {
       ...this.current,
+      newnan: {
+        ...newnan, garments: { ...newnan.garments }, garmentLevels: { ...newnan.garmentLevels },
+        ornaments: [...newnan.ornaments],
+        ornamentLevels: { ...newnan.ornamentLevels }, badges: [...newnan.badges]
+      },
       equippedCosmetics: { ...this.current.equippedCosmetics },
       ranks: { ...this.current.ranks },
       settledRuns: [...this.current.settledRuns],
@@ -224,7 +304,16 @@ export class MarketProgress {
     this.persist({ ...this.current, discoveredTreasures: [...this.current.discoveredTreasures, id] });
   }
 
-  settleRun(runId: string, level: number, bonusGold = 0): RunSettlementResult {
+  /** The detached snapshot keeps the meal for this run, even after it leaves the wallet. */
+  beginRun(): MarketProfile {
+    const snapshot = this.refresh();
+    if (snapshot.newnan.meal) {
+      this.persist({ ...this.current, newnan: { ...this.current.newnan, meal: null } });
+    }
+    return snapshot;
+  }
+
+  settleRun(runId: string, level: number, bonusGold = 0, run?: TrailRecord): RunSettlementResult {
     this.refresh();
     if (!validRunId(runId) || !Number.isFinite(level) || level < 1) {
       return { status: 'invalid-run', goldEarned: 0, ...this.result() };
@@ -235,8 +324,79 @@ export class MarketProgress {
       return { status: 'already-settled', goldEarned: 0, ...this.result() };
     }
     const goldEarned = goldForRun(level, bonusGold, this.current.gold);
-    this.persist({ ...this.current, gold: this.current.gold + goldEarned, settledRuns: [...this.current.settledRuns, runId] });
+    this.persist({
+      ...this.current, gold: this.current.gold + goldEarned, settledRuns: [...this.current.settledRuns, runId],
+      newnan: recordRun(this.current.newnan, level, run)
+    });
     return { status: 'awarded', goldEarned, ...this.result() };
+  }
+
+  /** Commit ownership and wallet changes in the same storage write. */
+  private updateNewnan(goldChange: number, changes: Partial<NewnanProgress>): NewnanResult {
+    const gold = this.current.gold + goldChange;
+    if (gold < 0) return { status: 'insufficient-gold', saved: false };
+    const saved = this.persist({
+      ...this.current, gold: count(gold), newnan: { ...this.current.newnan, ...changes }
+    });
+    return { status: 'success', saved };
+  }
+
+  buyGarment(id: GarmentId, expectedRank = 0): NewnanResult {
+    const { garments } = this.refresh().newnan;
+    const item = GARMENTS.find(item => item.id === id);
+    if (!item || expectedRank !== 0 || garments[id]) return { status: 'unavailable', saved: false };
+    return this.updateNewnan(-item.price, { garments: { ...garments, [id]: 1 }, equippedGarment: id });
+  }
+
+  upgradeGarment(id: GarmentId, expectedLevel: number, targetLevel: number): NewnanResult {
+    const town = this.refresh().newnan;
+    if (!GARMENTS.some(item => item.id === id && town.garments[id])) return { status: 'unavailable', saved: false };
+    const level = garmentLevel(town, id);
+    const cost = garmentCost(level, targetLevel);
+    if (cost === null || !validCraftOffer(level, expectedLevel, targetLevel, GARMENT_INTERVAL)) {
+      return { status: 'unavailable', saved: false };
+    }
+    return this.updateNewnan(-cost, {
+      garmentLevels: { ...town.garmentLevels, [id]: targetLevel }, equippedGarment: id
+    });
+  }
+
+  equipGarment(id: GarmentId | null): NewnanResult {
+    const { garments } = this.refresh().newnan;
+    if (id !== null && !GARMENTS.some(item => item.id === id && garments[id])) return { status: 'unavailable', saved: false };
+    return this.updateNewnan(0, { equippedGarment: id });
+  }
+
+  packMeal(id: MealId): NewnanResult {
+    const { meal, mealsPacked } = this.refresh().newnan;
+    const item = MEALS.find(item => item.id === id);
+    if (!item || meal) return { status: 'unavailable', saved: false };
+    return this.updateNewnan(-item.price, { meal: id, mealsPacked: count(mealsPacked + 1) });
+  }
+
+  buyOrnament(id: OrnamentId): NewnanResult {
+    const { ornaments } = this.refresh().newnan;
+    const item = ORNAMENTS.find(item => item.id === id);
+    if (!item || ornaments.includes(id)) return { status: 'unavailable', saved: false };
+    return this.updateNewnan(-item.price, { ornaments: [...ornaments, id] });
+  }
+
+  upgradeOrnament(id: OrnamentId, expectedLevel: number, targetLevel: number): NewnanResult {
+    const { ornaments, ornamentLevels } = this.refresh().newnan;
+    if (!ornaments.includes(id)) return { status: 'unavailable', saved: false };
+    const level = ornamentLevels[id] ?? 0;
+    const cost = ornamentCost(level, targetLevel);
+    if (cost === null || !validCraftOffer(level, expectedLevel, targetLevel, ORNAMENT_INTERVAL)) {
+      return { status: 'unavailable', saved: false };
+    }
+    return this.updateNewnan(-cost, { ornamentLevels: { ...ornamentLevels, [id]: targetLevel } });
+  }
+
+  claimBadge(id: BadgeId): NewnanResult {
+    const progress = this.refresh().newnan;
+    const item = claimableBadges(progress).find(item => item.id === id);
+    if (!item) return { status: 'unavailable', saved: false };
+    return this.updateNewnan(item.gold, { badges: [...progress.badges, id] });
   }
 
   /** Every wanderer is available from the first run. */

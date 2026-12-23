@@ -64,6 +64,7 @@ export class GameManager {
   private playerLevelAtBossSpawn?: number;
   elapsedMs = 0;
   kills = 0;
+  bosses = 0;
   level = 1;
   xp = 0;
   xpToNextLevel: number = xpThreshold(1);
@@ -100,7 +101,7 @@ export class GameManager {
     const bonuses = this.marketBonuses;
     this.damageTakenMultiplier = bonuses.damageTakenMultiplier * (arm.behavior === 'sword' ? 1 - arm.damageReduction : 1);
     const passive = CHARACTER_PASSIVES[characterId] ?? CHARACTER_PASSIVES.wizard;
-    this.rerollsRemaining = 1 + ((bonuses as any).extraRerolls ?? 0) + passive.extraRerolls;
+    this.rerollsRemaining = 1 + bonuses.extraRerolls + passive.extraRerolls;
     const companionId = COMPANION_BY_CHARACTER[characterId] ?? COMPANION_BY_CHARACTER.wizard;
     this.playerStats = {
       level: 1,
@@ -132,7 +133,7 @@ export class GameManager {
       shoutAttackSpeedBonus: 0,
       shoutMoveSpeedBonus: 0,
       spellPowerMultiplier: passive.spellPowerMultiplier,
-      abilityPowerMultiplier: passive.abilityPowerMultiplier,
+      abilityPowerMultiplier: passive.abilityPowerMultiplier * bonuses.abilityPowerMultiplier,
       xpMagnetRangeMultiplier: passive.xpMagnetRangeMultiplier * bonuses.magnetMultiplier,
       midnightDamageMultiplier: bonuses.midnightDamageMultiplier,
       frankieDamageMultiplier: bonuses.frankieDamageMultiplier,

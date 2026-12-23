@@ -11,6 +11,12 @@ import './game/ui/market.css';
 import './game/ui/sheldon.css';
 import './game/ui/storybook.css';
 import './game/ui/levelUp.css';
+import './game/ui/square.css';
+import './game/ui/newnanInteriors.css';
+import './game/ui/ornamentArt.css';
+import './game/ui/lathe.css';
+import './game/ui/garmentArt.css';
+import './game/ui/tailor.css';
 import { installPerformanceReadout } from './game/ui/PerformanceReadout';
 
 installPerformanceReadout();

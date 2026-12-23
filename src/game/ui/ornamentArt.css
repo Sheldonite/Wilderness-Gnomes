@@ -1,0 +1,32 @@
+/* The default, motionless composition keeps both the gilded halo and a
+   diagonal reflection. Only the light moves, never the turning itself. */
+.ornament-art .ornament-shine { opacity: .42; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ornament-art .ornament-shine {
+    animation: vince-polish 4.8s ease-in-out infinite;
+  }
+  .ornament-art .ornament-rays {
+    transform-origin: center;
+    animation: vince-sunlight 54s linear infinite;
+  }
+  .ornament-art .ornament-sparks {
+    animation: vince-twinkle 2.8s ease-in-out infinite alternate;
+  }
+  .ornament-art .ornament-sparks + .ornament-sparks {
+    animation-delay: -2.8s;
+  }
+}
+
+@keyframes vince-polish {
+  0%, 54% { transform: translateX(-90%); opacity: 0; }
+  68% { opacity: .92; }
+  85%, 100% { transform: translateX(105%); opacity: 0; }
+}
+@keyframes vince-sunlight {
+  to { transform: rotate(360deg); }
+}
+@keyframes vince-twinkle {
+  from { opacity: .4; }
+  to { opacity: 1; }
+}

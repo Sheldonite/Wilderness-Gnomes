@@ -364,6 +364,24 @@ test('AudioSystem synthesizes every SFX cleanly with and without optional Web Au
   minimalAudio.destroy();
 });
 
+test('the courthouse chime strikes once and its high partials fade before the low bell', t => {
+  const ctx = createFakeAudioContext({ currentTime: 3 });
+  const audio = new AudioSystem({ preferences: new SoundPreferences(null), createContext: () => ctx });
+  t.after(() => audio.destroy());
+  assert.ok(SOUND_IDS.includes('courthouse-chime'));
+  assert.equal(audio.play('courthouse-chime'), true);
+  assert.equal(audio.play('courthouse-chime'), false);
+  const voices = ctx.oscillators;
+  assert.ok(voices.some(voice => voice.frequency.value < 150 && voice.stoppedAt >= 5));
+  assert.ok(voices.some(voice => voice.frequency.value > 1000 && voice.stoppedAt < 3.5));
+  assert.ok(voices.every(voice => voice.startedAt === 3 && voice.stoppedAt <= 5.2));
+  const peakSum = voices.reduce((sum, voice) => {
+    const envelope = ctx.connections.find(([source]) => source === voice)[1].gain;
+    return sum + envelope.calls.find(call => call.op === 'linear').value;
+  }, 0);
+  assert.ok(peakSum > 0 && peakSum < 0.4);
+});
+
 test('XP chime pitch climbs subtly on rapid pickups within 350ms and resets after a pause', () => {
   let clockMs = 1000;
   const ctx = createFakeAudioContext();

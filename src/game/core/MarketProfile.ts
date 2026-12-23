@@ -10,6 +10,10 @@ import {
   type MarketItemId
 } from '../config/marketItems';
 import { getTreasure, type TreasureId } from '../config/treasures';
+import {
+  BADGES, GARMENTS, isGarmentReceipt, garmentLevel, MEALS, ORNAMENTS, ORNAMENT_MAX_LEVEL,
+  type BadgeId, type GarmentId, type MealId, type OrnamentId
+} from '../config/newnan';
 
 export type AnyWeaponId = WeaponId;
 
@@ -17,6 +21,25 @@ export const MARKET_STORAGE_KEY = 'wilderness-gnomes-market-v1';
 export const MARKET_CORRUPT_BACKUP_KEY = `${MARKET_STORAGE_KEY}-corrupt-backup`;
 const SHOP_VERSION = 3;
 const LEGACY_TRACK_MAX_RANK = 3;
+
+export interface NewnanProgress {
+  clubXp: number;
+  bestLevel: number;
+  bestTimeMs: number;
+  kills: number;
+  bosses: number;
+  victories: number;
+  mealsPacked: number;
+  /** Ownership receipts retain old paid tiers. Future purchases begin at tier 1 (level zero). */
+  garments: Partial<Record<GarmentId, number>>;
+  garmentLevels: Partial<Record<GarmentId, number>>;
+  equippedGarment: GarmentId | null;
+  meal: MealId | null;
+  ornaments: OrnamentId[];
+  /** The ownership receipt alone grants the base effect at level zero. */
+  ornamentLevels: Partial<Record<OrnamentId, number>>;
+  badges: BadgeId[];
+}
 
 export interface MarketProfile {
   version: 1;
@@ -27,6 +50,7 @@ export interface MarketProfile {
   rocks: number;
   collectedRocks: string[];
   discoveredTreasures: TreasureId[];
+  newnan: NewnanProgress;
   ranks: Partial<Record<MarketItemId, number>>;
   /** Persisted receipts prevent a game-over screen or page reload from paying twice. */
   settledRuns: string[];
@@ -73,6 +97,7 @@ export function emptyMarketProfile(): MarketProfile {
     rocks: 0,
     collectedRocks: [],
     discoveredTreasures: [],
+    newnan: readNewnanProgress(),
     ranks: grantedCharacterRanks(),
     settledRuns: []
   };
@@ -87,6 +112,50 @@ export function createRunId(): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Pre-square saves have no entry. A damaged field should never forfeit another shop's purchases. */
+function readNewnanProgress(value?: unknown): NewnanProgress {
+  const data = isRecord(value) ? value : {};
+  const count = (n: unknown) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : 0;
+  const clubXp = count(data.clubXp);
+  const garments: NewnanProgress['garments'] = {};
+  const garmentLevels: NewnanProgress['garmentLevels'] = {};
+  const savedLevels = isRecord(data.garmentLevels) ? data.garmentLevels : {};
+  let equippedGarment: GarmentId | null = null;
+  if (isRecord(data.garments)) {
+    for (const { id } of GARMENTS) {
+      const rank = data.garments[id];
+      if (!isGarmentReceipt(rank)) continue;
+      garments[id] = rank;
+      const level = garmentLevel({ garments, garmentLevels: savedLevels }, id);
+      if (level) garmentLevels[id] = level;
+      if (data.equippedGarment === id) equippedGarment = id;
+    }
+  }
+  const ornaments = new Set<OrnamentId>();
+  const badges = new Set<BadgeId>();
+  if (Array.isArray(data.ornaments)) for (const id of data.ornaments) {
+    const item = ORNAMENTS.find(item => item.id === id);
+    if (item) ornaments.add(item.id);
+  }
+  const ornamentLevels: NewnanProgress['ornamentLevels'] = {};
+  if (isRecord(data.ornamentLevels)) {
+    for (const id of ornaments) {
+      const level = count(data.ornamentLevels[id]);
+      if (level && level <= ORNAMENT_MAX_LEVEL) ornamentLevels[id] = level;
+    }
+  }
+  if (Array.isArray(data.badges)) for (const id of data.badges) {
+    const badge = BADGES.find(item => item.id === id);
+    if (badge && clubXp >= badge.xp) badges.add(badge.id);
+  }
+  return {
+    clubXp, bestLevel: count(data.bestLevel), bestTimeMs: count(data.bestTimeMs),
+    kills: count(data.kills), bosses: count(data.bosses), victories: count(data.victories),
+    mealsPacked: count(data.mealsPacked), meal: MEALS.find(item => item.id === data.meal)?.id ?? null,
+    garments, garmentLevels, equippedGarment, ornaments: [...ornaments], ornamentLevels, badges: [...badges]
+  };
 }
 
 export function validRunId(value: unknown): value is string {
@@ -167,6 +236,7 @@ export function parseMarketProfile(serialized: string): MarketProfile | null {
       rocks: rocks as number,
       collectedRocks: [...collectedRocks],
       discoveredTreasures: [...discoveredTreasures],
+      newnan: readNewnanProgress(value.newnan),
       ranks,
       settledRuns: [...value.settledRuns]
     };

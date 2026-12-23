@@ -1,6 +1,7 @@
 import { WEAPONS } from './weapons';
 
 export type MarketVendorId = 'forge' | 'apothecary' | 'outfitter' | 'curios';
+export type TownVendorId = MarketVendorId | 'kitchen' | 'tailor' | 'hall' | 'club' | 'vince';
 export type MarketCurrency = 'gold' | 'rocks';
 export type CosmeticSlot = 'aura' | 'trail' | 'buddy';
 export type CosmeticId = 'honey-glow' | 'violet-glow' | 'glitter-trail' | 'ups-buddy' | 'jawa-buddy';

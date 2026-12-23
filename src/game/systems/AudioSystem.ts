@@ -31,6 +31,7 @@ export type SoundId =
   | 'boss-defeat'
   | 'companion-hit'
   | 'ui-click'
+  | 'courthouse-chime'
   | 'upgrade-pick';
 
 export const SOUND_IDS: readonly SoundId[] = Object.freeze([
@@ -55,6 +56,7 @@ export const SOUND_IDS: readonly SoundId[] = Object.freeze([
   'boss-defeat',
   'companion-hit',
   'ui-click',
+  'courthouse-chime',
   'upgrade-pick'
 ]);
 
@@ -207,6 +209,7 @@ const XP_BASE_HZ = 659.25; // E5 warm crystal chime
 const XP_SEMITONES = [0, 2, 4, 7, 9, 12, 14, 16, 19] as const;
 
 const DEFAULT_COOLDOWN_MS: Partial<Record<SoundId, number>> = {
+  'courthouse-chime': 2000,
   hit: 35,
   defeat: 35,
   parry: 90,
@@ -1113,6 +1116,23 @@ export class AudioSystem {
       case 'ui-click':
         this.playTone(ctx, dest, { wave: 'sine', freq: p(640), freqEnd: p(410), attackSec: 0.002, durationSec: 0.036, gain: v(0.11), pan });
         return true;
+
+      case 'courthouse-chime': {
+        // A single C bell. The bright strike fades into a low hum and a gently beating pair of primes.
+        const partial = (hz: number, gain: number, attackSec: number, durationSec: number) => {
+          this.playTone(ctx, dest, { wave: 'sine', freq: p(hz), gain: v(gain), attackSec, durationSec, pan });
+        };
+        partial(130.81, 0.068, 0.024, 2.10);
+        partial(261.63, 0.088, 0.012, 2.00);
+        partial(263.1, 0.034, 0.014, 1.85);
+        partial(312.5, 0.032, 0.008, 1.38);
+        partial(392.4, 0.024, 0.007, 1.24);
+        partial(523.25, 0.046, 0.004, 1.04);
+        partial(791.7, 0.026, 0.003, 0.68);
+        partial(1116.5, 0.012, 0.002, 0.38);
+        partial(1591.2, 0.006, 0.002, 0.19);
+        return true;
+      }
 
       case 'upgrade-pick':
         this.playArpeggio(ctx, dest, [659.25, 987.77].map(p), 0.055, {

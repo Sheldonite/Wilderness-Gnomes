@@ -1,0 +1,29 @@
+/* Keep the gleam visible even when the player prefers a still display. */
+.garment-art .garment-shine { opacity: .36; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .garment-art .garment-rays {
+    transform-origin: 50% 50%;
+    animation: ida-lace 56s linear infinite;
+  }
+  .garment-art .garment-shine {
+    animation: ida-silk 4.2s ease-in-out infinite;
+  }
+  .garment-art .garment-sparks {
+    animation: ida-spark 2s ease-in-out alternate infinite;
+  }
+  .garment-art .garment-sparks + .garment-sparks { animation-delay: -2s; }
+}
+
+@keyframes ida-lace {
+  to { transform: rotate(360deg); }
+}
+@keyframes ida-silk {
+  0%, 45% { transform: translateX(-92%); opacity: 0; }
+  62% { opacity: .87; }
+  84%, 100% { transform: translateX(105%); opacity: 0; }
+}
+@keyframes ida-spark {
+  from { opacity: .28; }
+  to { opacity: 1; }
+}
